@@ -1,0 +1,9 @@
+# The families' names
+
+*Part of [A new design for YREC](overview.md). Each family module's table of names: the descriptive name the object-oriented pyrec uses, beside YREC's name, written in lower case as the Fortran-tracking pyrec writes it. The tables are part of the code (`NAMES` in each module) and are generated from it, as is [the `State`'s table](state.md) (The fields). A name that is also a `State` field's means the same quantity.*
+
+A YREC name may be a setting (marked "(setting)"), an argument of the routine the family wraps, or a module variable; where one descriptive name stands for several YREC values, or for part of an array, the entry says which. The meanings and units of the arguments are on [The families](families.md), and those of the module variables in the site's glossary (linked at the top of every page).
+
+**One name per variable.** Each of YREC's variables has one descriptive name, the same in every table: `latmo` is `in_atmosphere` in the EOS, the atmosphere, the solver, and the `State`. A routine's arguments are mapped per routine: Where one YREC name stands for different quantities in different routines, each quantity has its own name and the entry names the routine (`x0` is `log_tau` in QATM and `log_pressure` in QENV). An argument a routine reads and sets keeps one name (`dl` is `log_density` in the EOS, the starting guess on entry and the result on return). The converse need not hold across modules: A routine's argument and the model's array of the same quantity share a descriptive name (`log_density` is the EOS's `dl` and the `State`'s `hd`). The few names that are YREC's own are the usual symbols for their quantities (`x`, `z`, `beta`, `omega`).
+
+Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropped: the mean molecular weight (`composition.py`) and the shear's stability limit with the thermal diffusivity and viscosity (`shear.py`, used by rotation).

@@ -8,7 +8,7 @@ A YREC name may be a setting (marked "(setting)"), an argument of the routine th
 
 Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropped: the mean molecular weight (`composition.py`) and the shear's stability limit with the thermal diffusivity and viscosity (`shear.py`, used by rotation).
 
-## `EOS` (`pyrec_oop/eos.py`)
+## `EOS` (`pyrec_oop/eos/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -55,7 +55,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `opal_density` | (pyrec: esac06's last density) |
 | `opal_t6` | (pyrec: esac06's last t6) |
 
-## `Opacity` (`pyrec_oop/opacity.py`)
+## `Opacity` (`pyrec_oop/opacity/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -69,7 +69,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `dlnkappa_dlnrho` | qod |
 | `dlnkappa_dlnt` | qot |
 
-## `Atmosphere` (`pyrec_oop/atmosphere.py`)
+## `Atmosphere` (`pyrec_oop/atmosphere/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -97,7 +97,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `fit_point` | ie |
 | `pulsation_output` | lpulpt |
 
-## `Network` (`pyrec_oop/network.py`)
+## `Network` (`pyrec_oop/network/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -122,7 +122,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `step_years` | ddage |
 | `saved` | engeb's SAVE (ssv_names) |
 
-## `Convection` (`pyrec_oop/convection.py`)
+## `Convection` (`pyrec_oop/convection/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -161,7 +161,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `convective` | lconv |
 | `log_teff` | teffl |
 
-## `Diffusion` (`pyrec_oop/diffusion.py`)
+## `Diffusion` (`pyrec_oop/diffusion/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -178,7 +178,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `n_shells` | m |
 | `envelope_base_shell` | jenv |
 
-## `Rotation` (`pyrec_oop/rotation.py`)
+## `Rotation` (`pyrec_oop/rotation/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -212,7 +212,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `mixing_length` | cmixl |
 | `rotation_summary` | lprt0 |
 
-## `MassLoss` (`pyrec_oop/mass_loss.py`)
+## `MassLoss` (`pyrec_oop/mass_loss/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -238,7 +238,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `envelope_fit_mass_old` | senvold |
 | `new_fitting_point` | lnewfit |
 
-## `Solver` (`pyrec_oop/solver.py`)
+## `Solver` (`pyrec_oop/solver/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -271,7 +271,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `max_omega_change` | dwmax |
 | `rotation_summary` | lprt0 |
 
-## `Timestep` (`pyrec_oop/timestep.py`)
+## `Timestep` (`pyrec_oop/timestep/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |
@@ -289,7 +289,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `end_age` | endage (setting, per kind card) |
 | `end_age_set` | lendag (runloop_mod, per kind card) |
 
-## `Rezoner` (`pyrec_oop/rezoner.py`)
+## `Rezoner` (`pyrec_oop/rezoner/default.py`)
 
 | Descriptive name | YREC name |
 | --- | --- |

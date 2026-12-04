@@ -8,13 +8,13 @@
 
 The compiled chains call the local families through module globals; in the object-oriented version each is bound to the installed family's static method ([Writing a Numba family](numba.md)). With YREC's defaults installed:
 
-- `opacity_point` -> `pyrec_oop/opacity.Opacity.point` (opacity)
-- `eos_point` -> `pyrec_oop/eos.EOS.point` (eos)
-- `convection_point` -> `pyrec_oop/convection.Convection.point` (convection)
+- `opacity_point` -> `pyrec_oop/opacity/default.Opacity.point` (opacity)
+- `eos_point` -> `pyrec_oop/eos/default.EOS.point` (eos)
+- `convection_point` -> `pyrec_oop/convection/default.Convection.point` (convection)
 - `atmosphere_point` -> `qatm._qatm_k` (atmosphere)
 - `envelope_point` -> `qenv._qenv_k` (atmosphere)
-- `network_point` -> `pyrec_oop/network.Network.point` (network)
-- `network_serves` -> `pyrec_oop/network.Network.serves` (network)
+- `network_point` -> `pyrec_oop/network/default.Network.point` (network)
+- `network_serves` -> `pyrec_oop/network/default.Network.serves` (network)
 
 The atmosphere's integrands are the Fortran-tracking pyrec's own qatm and qenv kernels, bound as the default class's static methods.
 
@@ -26,11 +26,11 @@ For each family alone: the static methods a plain family replaces (for the Fortr
 
 | Family | Static methods replaced | Kernels in Python | Chains that fall back | Crossings | Fortran time in routines wholly in Python | pyrec's profile, routines affected |
 | --- | --- | ---: | --- | ---: | ---: | --- |
-| `eos` | `pyrec_oop/eos.EOS.point`, `pyrec_oop/eos.EOS.update_hints` | 12 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
-| `opacity` | `pyrec_oop/opacity.Opacity.point` | 11 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
+| `eos` | `pyrec_oop/eos/default.EOS.point`, `pyrec_oop/eos/default.EOS.update_hints` | 12 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
+| `opacity` | `pyrec_oop/opacity/default.Opacity.point` | 11 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
 | `atmosphere` | `qatm._qatm_k`, `qenv._qenv_k` | 8 | `envint._atm_loop_k`, `envint._env_loop_k` | 7 | 0.04 s (1%) | envint 4.94 s |
-| `network` | `pyrec_oop/network.Network.point`, `pyrec_oop/network.Network.serves` | 3 | `coefft._coefft_nb` | 6 | 0.00 s (0%) | coefft 4.14 s |
-| `convection` | `pyrec_oop/convection.Convection.point` | 9 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 13 | 0.03 s (1%) | envint 4.94 s, coefft 4.14 s |
+| `network` | `pyrec_oop/network/default.Network.point`, `pyrec_oop/network/default.Network.serves` | 3 | `coefft._coefft_nb` | 6 | 0.00 s (0%) | coefft 4.14 s |
+| `convection` | `pyrec_oop/convection/default.Convection.point` | 9 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k` | 13 | 0.03 s (1%) | envint 4.94 s, coefft 4.14 s |
 | `diffusion` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
 | `rotation` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
 | `mass_loss` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
@@ -252,8 +252,8 @@ The local families' hot paths and the kernels they call; a kernel of another fam
 ### `eos`
 
 ```text
-[C] pyrec_oop/eos.py:EOS
-|-- [C] pyrec_oop/eos.EOS.point (inline, no-NRT) <eos>
+[C] pyrec_oop/eos/default.py:EOS
+|-- [C] pyrec_oop/eos/default.EOS.point (inline, no-NRT) <eos>
 |   `-- [C] eqstat2._eqstat2_kv (no-NRT) <eos>
 |       |-- [C] eqbound06._eqbound06_nb (no-NRT) <eos>
 |       |   |-- [C] eqbound06._eqbound06_rsearch_nb (no-NRT) <eos>
@@ -296,14 +296,14 @@ The local families' hot paths and the kernels they call; a kernel of another fam
 |                   |-- [C] rhoofp06._rhoofp06_prad_nb (no-NRT) <eos>
 |                   |-- [C] rhoofp06._rhoofp06_tindex_nb (no-NRT) <eos>
 |                   `-- [C] rhoofp06._rhoofp06_xindex_nb (no-NRT) <eos>
-`-- [C] pyrec_oop/eos.EOS.update_hints (inline, no-NRT) <eos>
+`-- [C] pyrec_oop/eos/default.EOS.update_hints (inline, no-NRT) <eos>
 ```
 
 ### `opacity`
 
 ```text
-[C] pyrec_oop/opacity.py:Opacity
-`-- [C] pyrec_oop/opacity.Opacity.point (inline, no-NRT) <opacity>
+[C] pyrec_oop/opacity/default.py:Opacity
+`-- [C] pyrec_oop/opacity/default.Opacity.point (inline, no-NRT) <opacity>
     `-- [C] getopac._getopac_nb (no-NRT) <opacity>
         |-- [C] condopacpint._condopacpint_nb (no-NRT) <opacity>
         |   |-- [C] condopacp._condopacp_nb (no-NRT) <opacity>
@@ -332,41 +332,41 @@ The local families' hot paths and the kernels they call; a kernel of another fam
 ### `atmosphere`
 
 ```text
-[C] pyrec_oop/atmosphere.py:Atmosphere (its integrands: pyrec's qatm and qenv kernels)
+[C] pyrec_oop/atmosphere/default.py:Atmosphere (its integrands: pyrec's qatm and qenv kernels)
 `-- [C] qatm._qatm_k (no-NRT) <atmosphere>
     |-- [C] eqstat._eqstat_forced (no-NRT) <eos>
     |-- [C] eqstat._eqstat_k (no-NRT) <eos> (a chain of 41: it calls the installed EOS.point; see `eos`)
     |-- [C] hra._hra_nb (no-NRT) <atmosphere>
     |-- [C] qenv._getopac_c (no-NRT) <atmosphere>
-    |   `-- [C] pyrec_oop/opacity.Opacity.point (inline, no-NRT) <opacity> (a chain of 22; see `opacity`)
+    |   `-- [C] pyrec_oop/opacity/default.Opacity.point (inline, no-NRT) <opacity> (a chain of 22; see `opacity`)
     `-- [C] qenv._opac_ok (no-NRT) <atmosphere>
 `-- [C] qenv._qenv_k (no-NRT) <atmosphere>
     |-- [C] eqstat._eqstat_forced (no-NRT) <eos>
     |-- [C] eqstat._eqstat_k (no-NRT) <eos> (a chain of 41: it calls the installed EOS.point; see `eos`)
-    |-- [C] pyrec_oop/convection.Convection.point (inline, no-NRT) <convection> (a chain of 4; see `convection`)
+    |-- [C] pyrec_oop/convection/default.Convection.point (inline, no-NRT) <convection> (a chain of 4; see `convection`)
     |-- [C] qenv._getopac_c (no-NRT) <atmosphere>
-    |   `-- [C] pyrec_oop/opacity.Opacity.point (inline, no-NRT) <opacity> (a chain of 22; see `opacity`)
+    |   `-- [C] pyrec_oop/opacity/default.Opacity.point (inline, no-NRT) <opacity> (a chain of 22; see `opacity`)
     `-- [C] qenv._opac_ok (no-NRT) <atmosphere>
 ```
 
 ### `network`
 
 ```text
-[C] pyrec_oop/network.py:Network
-|-- [C] pyrec_oop/network.Network.point (inline, no-NRT) <network>
+[C] pyrec_oop/network/default.py:Network
+|-- [C] pyrec_oop/network/default.Network.point (inline, no-NRT) <network>
 |   `-- [C] engeb._engeb_nb (no-NRT) <network>
 |       |-- [C] engeb._engeb_comp_sums_nb (inline) <network>
 |       |-- [C] engeb._engeb_fprf_nb (inline) <network>
 |       |-- [C] engeb._engeb_r1_nb (inline) <network>
 |       `-- [C] engeb._engeb_screen_nb (inline) <network>
-`-- [C] pyrec_oop/network.Network.serves (inline, no-NRT) <network>
+`-- [C] pyrec_oop/network/default.Network.serves (inline, no-NRT) <network>
 ```
 
 ### `convection`
 
 ```text
-[C] pyrec_oop/convection.py:Convection
-`-- [C] pyrec_oop/convection.Convection.point (inline, no-NRT) <convection>
+[C] pyrec_oop/convection/default.py:Convection
+`-- [C] pyrec_oop/convection/default.Convection.point (inline, no-NRT) <convection>
     `-- [C] tpgrad._tpgrad_nb (no-NRT) <convection>
         |-- [C] tpgrad._tpgrad_cubic_nb (no-NRT) <convection>
         `-- [C] tpgrad._tpgrad_derivs_nb (no-NRT) <convection>

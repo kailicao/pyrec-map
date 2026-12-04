@@ -1,0 +1,760 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>new/model.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ Object-oriented version / model.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><main>
+<h1>model.py</h1>
+<p class='muted'>Object-oriented version: 331 lines · 17 definitions</p>
+<h2>Header comments</h2>
+<pre class='doc'>The Model: one star, advanced one step by `model()` through the stages of the design page, in YREC&#x27;s order.
+
+Each stage calls a family; the families&#x27; base classes raise NotImplementedError
+naming the pyrec routines their defaults will wrap. Hooks run after each stage
+(for plotting or stopping mid-step: a hook that returns True pauses the step,
+and the next `model()` call resumes at the following stage).
+
+Classes
+-------
+Model : One star: config, state, start, history, controls, physics, numerics.
+Outcome : How a call of model() ended.
+StepFailed : The structure did not converge (YREC stops the run).
+
+Constants
+---------
+STAGES : The stages of one step, in order, with the pyrec code each replaces.</pre>
+
+
+<h2>Contents</h2><ul class='toc'>
+<li><a href='#def-Outcome'>Outcome</a> <span class='muted'>class · How a call of model() ended.</span></li>
+<li><a href='#def-StepFailed'>StepFailed</a> <span class='muted'>class · The structure did not converge; without retry, YREC stops the run (STARIN: RUN STOPPED).</span></li>
+<li><a href='#def-Model'>Model</a> <span class='muted'>class · One star at one time; model() advances it by one step.</span></li>
+<li><a href='#def-Model.__init__'>Model.__init__</a> <span class='muted'>method</span></li>
+<li><a href='#def-Model.from_npz'>Model.from_npz</a> <span class='muted'>method · A model from a State saved with State.to_npz (a branch from a saved model).</span></li>
+<li><a href='#def-Model.model'>Model.model</a> <span class='muted'>method · Advance the star one step, stage by stage (STAGES), running the hooks after each.</span></li>
+<li><a href='#def-Model.run'>Model.run</a> <span class='muted'>method · Call model() until a stop condition, or for n_steps steps (pauses are resumed at once).</span></li>
+<li><a href='#def-Model._stage_controls'>Model._stage_controls</a> <span class='muted'>method · Stage 1: the controls, in order.</span></li>
+<li><a href='#def-Model._stage_start'>Model._stage_start</a> <span class='muted'>method · Stage 2: the start of the step. (YREC saves the start-of-step composition after mass loss:</span></li>
+<li><a href='#def-Model._stage_mass_loss'>Model._stage_mass_loss</a> <span class='muted'>method · Stage 3: mass loss or accretion, on a step that ages the star (main.f 721); the family may</span></li>
+<li><a href='#def-Model._stage_composition'>Model._stage_composition</a> <span class='muted'>method · Stage 4, on a step that ages the star: the start-of-step composition saved (network.save_s</span></li>
+<li><a href='#def-Model._stage_rezone'>Model._stage_rezone</a> <span class='muted'>method · Stage 5: the shells placed.</span></li>
+<li><a href='#def-Model._stage_structure'>Model._stage_structure</a> <span class='muted'>method · Stage 6: the structure solved; on failure, retry from `start` with a shorter step, or stop</span></li>
+<li><a href='#def-Model._stage_zones'>Model._stage_zones</a> <span class='muted'>method · Stage 7, in YREC&#x27;s order: the zones&#x27; edges (findsh), the light elements with the zones (co</span></li>
+<li><a href='#def-Model._stage_timestep'>Model._stage_timestep</a> <span class='muted'>method · Stage 8: the next step&#x27;s length, the history row, the stopping conditions.</span></li>
+<li><a href='#def-Model.copy'>Model.copy</a> <span class='muted'>method · A branch: copies state, start, config, history, controls, stops, and hooks; shares physics</span></li>
+<li><a href='#def-yrec_stops'>yrec_stops</a> <span class='muted'>function · YREC&#x27;s stopping conditions (main.f 1087-1126), in its order: ENDAGE; the central D, X, Y b</span></li>
+</ul>
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-Outcome'><h3><span id="L1"></span><span id="L2"></span><span id="L3"></span><span id="L4"></span><span id="L5"></span><span id="L6"></span><span id="L7"></span><span id="L8"></span><span id="L9"></span><span id="L10"></span><span id="L11"></span><span id="L12"></span><span id="L13"></span><span id="L14"></span><span id="L15"></span><span id="L16"></span><span id="L17"></span><span id="L18"></span><span id="L19"></span><span id="L20"></span><span id="L21"></span><span id="L22"></span><span id="L23"></span><span id="L24"></span><span id="L25"></span><span id="L26"></span><span id="L27"></span><span id="L28"></span><span id="L29"></span><span id="L30"></span><span id="L31"></span><span id="L32"></span><span id="L33"></span><span id="L34"></span><span id="L35"></span><span id="L36"></span><span id="L37"></span><span id="L38"></span><span id="L39"></span><span id="L40"></span><span id="L41"></span><span id="L42"></span><span id="L43"></span><span id="L44"></span><span id="L45"></span><span id="L46"></span><span id="L47"></span><span id="L48"></span><span id="L49"></span><span id="L50"></span><span id="L51"></span><span class='kind'>class</span>Outcome</h3>
+<p class='muted'>lines 52–57</p>
+<pre>class Outcome(enum.Enum):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>How a call of model() ended.</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L52"><span class="ln">52</span>class Outcome(enum.Enum):</span>
+<span class="line" id="L53"><span class="ln">53</span>    &quot;&quot;&quot;How a call of model() ended.&quot;&quot;&quot;</span>
+<span class="line" id="L54"><span class="ln">54</span></span>
+<span class="line" id="L55"><span class="ln">55</span>    NEXT = &#x27;next&#x27;        # the step is done; go on</span>
+<span class="line" id="L56"><span class="ln">56</span>    END = &#x27;end&#x27;          # a stopping condition is met</span>
+<span class="line" id="L57"><span class="ln">57</span>    PAUSED = &#x27;paused&#x27;    # a hook paused the step; model() resumes it</span></pre></details>
+</section>
+<section class='def' id='def-StepFailed'><h3><span id="L58"></span><span id="L59"></span><span class='kind'>class</span>StepFailed</h3>
+<p class='muted'>lines 60–61</p>
+<pre>class StepFailed(RuntimeError):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The structure did not converge; without retry, YREC stops the run (STARIN: RUN STOPPED).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-Model._stage_structure'>Model._stage_structure</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L60"><span class="ln">60</span>class StepFailed(RuntimeError):</span>
+<span class="line" id="L61"><span class="ln">61</span>    &quot;&quot;&quot;The structure did not converge; without retry, YREC stops the run (STARIN: RUN STOPPED).&quot;&quot;&quot;</span></pre></details>
+</section>
+<section class='def' id='def-Model'><h3><span id="L62"></span><span id="L63"></span><span id="L64"></span><span id="L65"></span><span id="L66"></span><span id="L67"></span><span id="L68"></span><span id="L69"></span><span class='kind'>class</span>Model</h3>
+<p class='muted'>lines 70–317</p>
+<pre>class Model:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>One star at one time; model() advances it by one step.
+
+Attributes
+----------
+config : Config
+state : State
+    The star now.
+start : State
+    The star at the start of the step (None before the first step).
+history : History
+controls : list of callable
+    control(model), run at the start of each step, in order.
+stops : list of callable
+    stop(model) -&gt; bool, checked at the end of each step (YREC&#x27;s ENDAGE, END_XCEN, ...
+    to be built from the config: `yrec_stops`).
+hooks : list of callable
+    hook(model, stage), run after each stage; a hook returning True pauses the step.
+outputs : list of callable
+    output(model), run in the timestep stage after the model number (YREC&#x27;s WRTOUT).
+storage : object or None
+    Where the State lives when the families need it in a fixed place (pyrec_oop.bridge.PyrecStorage,
+    pyrec&#x27;s own arrays, for YREC&#x27;s defaults): it installs the families (`install`), binds the running Model&#x27;s
+    State (`bind`, at each model() call, so that a copy runs on the same storage), and loads and stores the
+    State&#x27;s module values around each stage (`load`, `store`). None: the State is plain arrays.
+physics : Physics
+    Shared between copies (holds no state of the star).
+numerics : Numerics
+    Shared between copies.
+paused_at : str or None
+    The stage after which a hook paused the step.
+retries : int
+    Retries of the current step (when config run.retry_failed_step).
+
+Class Attributes
+----------------
+RETRY_FACTOR : float
+    The step&#x27;s shortening at each retry (not YREC&#x27;s; a placeholder).
+MAX_RETRIES : int
+    Retries before giving up.
+
+Methods
+-------
+model : Advance one step (or resume a paused one).
+run : Call model() until a stop condition (or n steps).
+copy : A branch: copies the data, shares physics and numerics.
+from_npz : A model from a saved State.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/__init__.py.html#def-run'>run</a> <span class='muted'>(new/__init__.py)</span></li>
+<li><a href='../../yrec-map/new/driver.py.html#def-YRECDriver.__init__'>YRECDriver.__init__</a> <span class='muted'>(new/driver.py)</span></li>
+<li><a href='../../yrec-map/new/runner.py.html#def-_run_child'>_run_child</a> <span class='muted'>(new/runner.py)</span></li>
+</ul>
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-Model.copy'>Model.copy</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L70"><span class="ln">70</span>class Model:</span>
+<span class="line" id="L71"><span class="ln">71</span>    &quot;&quot;&quot;One star at one time; model() advances it by one step.</span>
+<span class="line" id="L72"><span class="ln">72</span></span>
+<span class="line" id="L73"><span class="ln">73</span>    Attributes</span>
+<span class="line" id="L74"><span class="ln">74</span>    ----------</span>
+<span class="line" id="L75"><span class="ln">75</span>    config : Config</span>
+<span class="line" id="L76"><span class="ln">76</span>    state : State</span>
+<span class="line" id="L77"><span class="ln">77</span>        The star now.</span>
+<span class="line" id="L78"><span class="ln">78</span>    start : State</span>
+<span class="line" id="L79"><span class="ln">79</span>        The star at the start of the step (None before the first step).</span>
+<span class="line" id="L80"><span class="ln">80</span>    history : History</span>
+<span class="line" id="L81"><span class="ln">81</span>    controls : list of callable</span>
+<span class="line" id="L82"><span class="ln">82</span>        control(model), run at the start of each step, in order.</span>
+<span class="line" id="L83"><span class="ln">83</span>    stops : list of callable</span>
+<span class="line" id="L84"><span class="ln">84</span>        stop(model) -&gt; bool, checked at the end of each step (YREC&#x27;s ENDAGE, END_XCEN, ...</span>
+<span class="line" id="L85"><span class="ln">85</span>        to be built from the config: `yrec_stops`).</span>
+<span class="line" id="L86"><span class="ln">86</span>    hooks : list of callable</span>
+<span class="line" id="L87"><span class="ln">87</span>        hook(model, stage), run after each stage; a hook returning True pauses the step.</span>
+<span class="line" id="L88"><span class="ln">88</span>    outputs : list of callable</span>
+<span class="line" id="L89"><span class="ln">89</span>        output(model), run in the timestep stage after the model number (YREC&#x27;s WRTOUT).</span>
+<span class="line" id="L90"><span class="ln">90</span>    storage : object or None</span>
+<span class="line" id="L91"><span class="ln">91</span>        Where the State lives when the families need it in a fixed place (pyrec_oop.bridge.PyrecStorage,</span>
+<span class="line" id="L92"><span class="ln">92</span>        pyrec&#x27;s own arrays, for YREC&#x27;s defaults): it installs the families (`install`), binds the running Model&#x27;s</span>
+<span class="line" id="L93"><span class="ln">93</span>        State (`bind`, at each model() call, so that a copy runs on the same storage), and loads and stores the</span>
+<span class="line" id="L94"><span class="ln">94</span>        State&#x27;s module values around each stage (`load`, `store`). None: the State is plain arrays.</span>
+<span class="line" id="L95"><span class="ln">95</span>    physics : Physics</span>
+<span class="line" id="L96"><span class="ln">96</span>        Shared between copies (holds no state of the star).</span>
+<span class="line" id="L97"><span class="ln">97</span>    numerics : Numerics</span>
+<span class="line" id="L98"><span class="ln">98</span>        Shared between copies.</span>
+<span class="line" id="L99"><span class="ln">99</span>    paused_at : str or None</span>
+<span class="line" id="L100"><span class="ln">100</span>        The stage after which a hook paused the step.</span>
+<span class="line" id="L101"><span class="ln">101</span>    retries : int</span>
+<span class="line" id="L102"><span class="ln">102</span>        Retries of the current step (when config run.retry_failed_step).</span>
+<span class="line" id="L103"><span class="ln">103</span></span>
+<span class="line" id="L104"><span class="ln">104</span>    Class Attributes</span>
+<span class="line" id="L105"><span class="ln">105</span>    ----------------</span>
+<span class="line" id="L106"><span class="ln">106</span>    RETRY_FACTOR : float</span>
+<span class="line" id="L107"><span class="ln">107</span>        The step&#x27;s shortening at each retry (not YREC&#x27;s; a placeholder).</span>
+<span class="line" id="L108"><span class="ln">108</span>    MAX_RETRIES : int</span>
+<span class="line" id="L109"><span class="ln">109</span>        Retries before giving up.</span>
+<span class="line" id="L110"><span class="ln">110</span></span>
+<span class="line" id="L111"><span class="ln">111</span>    Methods</span>
+<span class="line" id="L112"><span class="ln">112</span>    -------</span>
+<span class="line" id="L113"><span class="ln">113</span>    model : Advance one step (or resume a paused one).</span>
+<span class="line" id="L114"><span class="ln">114</span>    run : Call model() until a stop condition (or n steps).</span>
+<span class="line" id="L115"><span class="ln">115</span>    copy : A branch: copies the data, shares physics and numerics.</span>
+<span class="line" id="L116"><span class="ln">116</span>    from_npz : A model from a saved State.</span>
+<span class="line" id="L117"><span class="ln">117</span></span>
+<span class="line" id="L118"><span class="ln">118</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L119"><span class="ln">119</span></span>
+<span class="line" id="L120"><span class="ln">120</span>    RETRY_FACTOR = 0.5   # Shortening of the step at each retry (a placeholder; not YREC&#x27;s).</span>
+<span class="line" id="L121"><span class="ln">121</span>    MAX_RETRIES = 4      # Retries before StepFailed.</span>
+<span class="line" id="L122"><span class="ln">122</span></span>
+<span class="line" id="L123"><span class="ln">123</span>    def __init__(self, config: Config, state: State, physics: Physics | None = None,</span>
+<span class="line" id="L124"><span class="ln">124</span>                 numerics: Numerics | None = None, storage=None) -&gt; None:</span>
+<span class="line" id="L125"><span class="ln">125</span>        self.config = config</span>
+<span class="line" id="L126"><span class="ln">126</span>        self.state = state</span>
+<span class="line" id="L127"><span class="ln">127</span>        self.start: State | None = None</span>
+<span class="line" id="L128"><span class="ln">128</span>        self.history = History()</span>
+<span class="line" id="L129"><span class="ln">129</span>        self.controls: list[Control] = []</span>
+<span class="line" id="L130"><span class="ln">130</span>        self.stops: list[Stop] = []</span>
+<span class="line" id="L131"><span class="ln">131</span>        self.hooks: list[Hook] = []</span>
+<span class="line" id="L132"><span class="ln">132</span>        self.physics = physics if physics is not None else Physics()</span>
+<span class="line" id="L133"><span class="ln">133</span>        self.numerics = numerics if numerics is not None else Numerics()</span>
+<span class="line" id="L134"><span class="ln">134</span>        self.paused_at: str | None = None</span>
+<span class="line" id="L135"><span class="ln">135</span>        self.retries = 0</span>
+<span class="line" id="L136"><span class="ln">136</span>        self.ages = True                     # whether the current step ages the star (TimestepBase.ages)</span>
+<span class="line" id="L137"><span class="ln">137</span>        self.stopped_by: Stop | None = None  # the stop that ended the run, if any</span>
+<span class="line" id="L138"><span class="ln">138</span>        self._outcome = Outcome.NEXT</span>
+<span class="line" id="L139"><span class="ln">139</span>        self.outputs: list[Output] = []</span>
+<span class="line" id="L140"><span class="ln">140</span>        self.storage = storage</span>
+<span class="line" id="L141"><span class="ln">141</span>        if storage is not None:</span>
+<span class="line" id="L142"><span class="ln">142</span>            # The Model installs its families (pyrec&#x27;s hook: its chains call these instances&#x27; kernels).</span>
+<span class="line" id="L143"><span class="ln">143</span>            storage.install(self.physics, self.numerics)</span>
+<span class="line" id="L144"><span class="ln">144</span></span>
+<span class="line" id="L145"><span class="ln">145</span>    @classmethod</span>
+<span class="line" id="L146"><span class="ln">146</span>    def from_npz(cls, path: str | Path, config: Config, physics: Physics | None = None,</span>
+<span class="line" id="L147"><span class="ln">147</span>                 numerics: Numerics | None = None) -&gt; Model:</span>
+<span class="line" id="L148"><span class="ln">148</span>        &quot;&quot;&quot;A model from a State saved with State.to_npz (a branch from a saved model).&quot;&quot;&quot;</span>
+<span class="line" id="L149"><span class="ln">149</span></span>
+<span class="line" id="L150"><span class="ln">150</span>        return cls(config, State.from_npz(path), physics, numerics)</span>
+<span class="line" id="L151"><span class="ln">151</span></span>
+<span class="line" id="L152"><span class="ln">152</span>    # --- The step ---------------------------------------------------------------------------------------------</span>
+<span class="line" id="L153"><span class="ln">153</span></span>
+<span class="line" id="L154"><span class="ln">154</span>    def model(self) -&gt; Outcome:</span>
+<span class="line" id="L155"><span class="ln">155</span>        &quot;&quot;&quot;Advance the star one step, stage by stage (STAGES), running the hooks after each.</span>
+<span class="line" id="L156"><span class="ln">156</span></span>
+<span class="line" id="L157"><span class="ln">157</span>        Returns</span>
+<span class="line" id="L158"><span class="ln">158</span>        -------</span>
+<span class="line" id="L159"><span class="ln">159</span>        Outcome</span>
+<span class="line" id="L160"><span class="ln">160</span>            NEXT, END (a stop condition met), or PAUSED (a hook asked; call again to resume).</span>
+<span class="line" id="L161"><span class="ln">161</span></span>
+<span class="line" id="L162"><span class="ln">162</span>        Raises</span>
+<span class="line" id="L163"><span class="ln">163</span>        ------</span>
+<span class="line" id="L164"><span class="ln">164</span>        StepFailed</span>
+<span class="line" id="L165"><span class="ln">165</span>            The structure did not converge and retries are off (the default: YREC stops).</span>
+<span class="line" id="L166"><span class="ln">166</span></span>
+<span class="line" id="L167"><span class="ln">167</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L168"><span class="ln">168</span>        names = [name for name, _ in STAGES]</span>
+<span class="line" id="L169"><span class="ln">169</span>        i = 0 if self.paused_at is None else names.index(self.paused_at) + 1</span>
+<span class="line" id="L170"><span class="ln">170</span>        self.paused_at = None</span>
+<span class="line" id="L171"><span class="ln">171</span>        if i == 0:</span>
+<span class="line" id="L172"><span class="ln">172</span>            self.retries = 0</span>
+<span class="line" id="L173"><span class="ln">173</span>        storage = self.storage</span>
+<span class="line" id="L174"><span class="ln">174</span>        if storage is not None:</span>
+<span class="line" id="L175"><span class="ln">175</span>            storage.bind(self)               # this Model&#x27;s State in the families&#x27; storage</span>
+<span class="line" id="L176"><span class="ln">176</span>        while i &lt; len(names):</span>
+<span class="line" id="L177"><span class="ln">177</span>            name = names[i]</span>
+<span class="line" id="L178"><span class="ln">178</span>            if storage is not None:</span>
+<span class="line" id="L179"><span class="ln">179</span>                storage.load(self.state)</span>
+<span class="line" id="L180"><span class="ln">180</span>            restart = getattr(self, f&quot;_stage_{name}&quot;)()</span>
+<span class="line" id="L181"><span class="ln">181</span>            if storage is not None:</span>
+<span class="line" id="L182"><span class="ln">182</span>                storage.store(self.state)</span>
+<span class="line" id="L183"><span class="ln">183</span>            if restart:                      # a failed structure, retried from `start`</span>
+<span class="line" id="L184"><span class="ln">184</span>                i = names.index(&#x27;mass_loss&#x27;)</span>
+<span class="line" id="L185"><span class="ln">185</span>                continue</span>
+<span class="line" id="L186"><span class="ln">186</span>            # Every hook runs; any True pauses (after the last stage there is nothing to pause).</span>
+<span class="line" id="L187"><span class="ln">187</span>            pause = [hook(self, name) is True for hook in self.hooks]</span>
+<span class="line" id="L188"><span class="ln">188</span>            if any(pause) and i + 1 &lt; len(names):</span>
+<span class="line" id="L189"><span class="ln">189</span>                self.paused_at = name</span>
+<span class="line" id="L190"><span class="ln">190</span>                return Outcome.PAUSED</span>
+<span class="line" id="L191"><span class="ln">191</span>            i += 1</span>
+<span class="line" id="L192"><span class="ln">192</span>        return self._outcome</span>
+<span class="line" id="L193"><span class="ln">193</span></span>
+<span class="line" id="L194"><span class="ln">194</span>    def run(self, n_steps: int | None = None) -&gt; Outcome:</span>
+<span class="line" id="L195"><span class="ln">195</span>        &quot;&quot;&quot;Call model() until a stop condition, or for n_steps steps (pauses are resumed at once).&quot;&quot;&quot;</span>
+<span class="line" id="L196"><span class="ln">196</span></span>
+<span class="line" id="L197"><span class="ln">197</span>        done = 0</span>
+<span class="line" id="L198"><span class="ln">198</span>        while n_steps is None or done &lt; n_steps:</span>
+<span class="line" id="L199"><span class="ln">199</span>            outcome = self.model()</span>
+<span class="line" id="L200"><span class="ln">200</span>            if outcome is Outcome.PAUSED:</span>
+<span class="line" id="L201"><span class="ln">201</span>                continue</span>
+<span class="line" id="L202"><span class="ln">202</span>            done += 1</span>
+<span class="line" id="L203"><span class="ln">203</span>            if outcome is Outcome.END:</span>
+<span class="line" id="L204"><span class="ln">204</span>                return outcome</span>
+<span class="line" id="L205"><span class="ln">205</span>        return Outcome.NEXT</span>
+<span class="line" id="L206"><span class="ln">206</span></span>
+<span class="line" id="L207"><span class="ln">207</span>    # Each stage returns True only to restart the step from `start` (retry).</span>
+<span class="line" id="L208"><span class="ln">208</span></span>
+<span class="line" id="L209"><span class="ln">209</span>    def _stage_controls(self) -&gt; None:</span>
+<span class="line" id="L210"><span class="ln">210</span>        &quot;&quot;&quot;Stage 1: the controls, in order.&quot;&quot;&quot;</span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span>        for control in self.controls:</span>
+<span class="line" id="L213"><span class="ln">213</span>            control(self)</span>
+<span class="line" id="L214"><span class="ln">214</span></span>
+<span class="line" id="L215"><span class="ln">215</span>    def _stage_start(self) -&gt; None:</span>
+<span class="line" id="L216"><span class="ln">216</span>        &quot;&quot;&quot;Stage 2: the start of the step. (YREC saves the start-of-step composition after mass loss:</span>
+<span class="line" id="L217"><span class="ln">217</span>        not yet followed.)&quot;&quot;&quot;</span>
+<span class="line" id="L218"><span class="ln">218</span></span>
+<span class="line" id="L219"><span class="ln">219</span>        # The step before&#x27;s start State takes the values in place (a quarter of a new copy&#x27;s time: no arrays to</span>
+<span class="line" id="L220"><span class="ln">220</span>        # allocate); nothing keeps it past its step (a branch copies it, Model.copy).</span>
+<span class="line" id="L221"><span class="ln">221</span>        if self.start is None or self.start is self.state:</span>
+<span class="line" id="L222"><span class="ln">222</span>            self.start = self.state.copy()</span>
+<span class="line" id="L223"><span class="ln">223</span>        else:</span>
+<span class="line" id="L224"><span class="ln">224</span>            self.start.assign(self.state)</span>
+<span class="line" id="L225"><span class="ln">225</span>        self.ages = self.numerics.timestep.ages(self.state)   # OOP numerics: main.f 712-720, before mass loss</span>
+<span class="line" id="L226"><span class="ln">226</span></span>
+<span class="line" id="L227"><span class="ln">227</span>    def _stage_mass_loss(self) -&gt; None:</span>
+<span class="line" id="L228"><span class="ln">228</span>        &quot;&quot;&quot;Stage 3: mass loss or accretion, on a step that ages the star (main.f 721); the family may shorten</span>
+<span class="line" id="L229"><span class="ln">229</span>        the step.&quot;&quot;&quot;</span>
+<span class="line" id="L230"><span class="ln">230</span></span>
+<span class="line" id="L231"><span class="ln">231</span>        if self.ages:</span>
+<span class="line" id="L232"><span class="ln">232</span>            self.state.timestep = self.physics.mass_loss(self.state, self.state.timestep)</span>
+<span class="line" id="L233"><span class="ln">233</span></span>
+<span class="line" id="L234"><span class="ln">234</span>    def _stage_composition(self) -&gt; None:</span>
+<span class="line" id="L235"><span class="ln">235</span>        &quot;&quot;&quot;Stage 4, on a step that ages the star: the start-of-step composition saved (network.save_start), then</span>
+<span class="line" id="L236"><span class="ln">236</span>        burning, mixing, and settling with the current structure (YREC&#x27;s MIX at level 1: the composition operator,</span>
+<span class="line" id="L237"><span class="ln">237</span>        pyrec_oop.mixing.advance_composition, which calls the convection, network, and diffusion families in MIX&#x27;s</span>
+<span class="line" id="L238"><span class="ln">238</span>        order), the zones&#x27; edges JCORE and JENV kept in the State, then the age (timestep.advance_age).&quot;&quot;&quot;</span>
+<span class="line" id="L239"><span class="ln">239</span></span>
+<span class="line" id="L240"><span class="ln">240</span>        if not self.ages:</span>
+<span class="line" id="L241"><span class="ln">241</span>            return</span>
+<span class="line" id="L242"><span class="ln">242</span>        st = self.state</span>
+<span class="line" id="L243"><span class="ln">243</span>        self.physics.network.save_start(st)</span>
+<span class="line" id="L244"><span class="ln">244</span>        zones = advance_composition(st, self.physics, st.timestep, 1)</span>
+<span class="line" id="L245"><span class="ln">245</span>        st.core_shell, st.envelope_base_shell = zones.core_shell, zones.envelope_base_shell</span>
+<span class="line" id="L246"><span class="ln">246</span>        self.numerics.timestep.advance_age(st)</span>
+<span class="line" id="L247"><span class="ln">247</span></span>
+<span class="line" id="L248"><span class="ln">248</span>    def _stage_rezone(self) -&gt; None:</span>
+<span class="line" id="L249"><span class="ln">249</span>        &quot;&quot;&quot;Stage 5: the shells placed.&quot;&quot;&quot;</span>
+<span class="line" id="L250"><span class="ln">250</span></span>
+<span class="line" id="L251"><span class="ln">251</span>        self.numerics.rezoner(self.state)</span>
+<span class="line" id="L252"><span class="ln">252</span></span>
+<span class="line" id="L253"><span class="ln">253</span>    def _stage_structure(self) -&gt; bool:</span>
+<span class="line" id="L254"><span class="ln">254</span>        &quot;&quot;&quot;Stage 6: the structure solved; on failure, retry from `start` with a shorter step, or stop.&quot;&quot;&quot;</span>
+<span class="line" id="L255"><span class="ln">255</span></span>
+<span class="line" id="L256"><span class="ln">256</span>        # OOP numerics: a step that does not age the star is solved with a negative time step (main.f 826-827).</span>
+<span class="line" id="L257"><span class="ln">257</span>        timestep = self.state.timestep if self.ages else -abs(self.state.timestep)</span>
+<span class="line" id="L258"><span class="ln">258</span>        self.physics.network.light_elements_start(self.state)        # main.f 799-816, before the solver</span>
+<span class="line" id="L259"><span class="ln">259</span>        result = self.numerics.solver(self.state, self.start, self.physics, timestep)</span>
+<span class="line" id="L260"><span class="ln">260</span>        if result.converged:</span>
+<span class="line" id="L261"><span class="ln">261</span>            return False</span>
+<span class="line" id="L262"><span class="ln">262</span>        if not self.config.get(&#x27;run&#x27;, &#x27;retry_failed_step&#x27;) or self.retries &gt;= self.MAX_RETRIES:</span>
+<span class="line" id="L263"><span class="ln">263</span>            raise StepFailed(f&quot;model {self.state.model_number}: the structure did not converge &quot;</span>
+<span class="line" id="L264"><span class="ln">264</span>                             f&quot;({result.iterations} iterations; retries {self.retries})&quot;)</span>
+<span class="line" id="L265"><span class="ln">265</span>        self.retries += 1</span>
+<span class="line" id="L266"><span class="ln">266</span>        timestep = self.start.timestep * self.RETRY_FACTOR ** self.retries</span>
+<span class="line" id="L267"><span class="ln">267</span>        self.state.assign(self.start)        # in place, so that a bound State stays bound</span>
+<span class="line" id="L268"><span class="ln">268</span>        self.state.timestep = timestep</span>
+<span class="line" id="L269"><span class="ln">269</span>        return True</span>
+<span class="line" id="L270"><span class="ln">270</span></span>
+<span class="line" id="L271"><span class="ln">271</span>    def _stage_zones(self) -&gt; None:</span>
+<span class="line" id="L272"><span class="ln">272</span>        &quot;&quot;&quot;Stage 7, in YREC&#x27;s order: the zones&#x27; edges (findsh), the light elements with the zones (convec,</span>
+<span class="line" id="L273"><span class="ln">273</span>        lirate88, liburn; when the network says they are due), the fitting point.</span>
+<span class="line" id="L274"><span class="ln">274</span></span>
+<span class="line" id="L275"><span class="ln">275</span>        The rotation runs inside the structure stage (YREC&#x27;s structure-rotation iteration, ITDIF1), where</span>
+<span class="line" id="L276"><span class="ln">276</span>        the solver calls physics.rotation.&quot;&quot;&quot;</span>
+<span class="line" id="L277"><span class="ln">277</span></span>
+<span class="line" id="L278"><span class="ln">278</span>        self.numerics.rezoner.locate_zones(self.state)        # OOP numerics: findsh (main.f 1013-1014)</span>
+<span class="line" id="L279"><span class="ln">279</span>        if self.physics.network.light_elements_due(self.state, self.state.timestep):</span>
+<span class="line" id="L280"><span class="ln">280</span>            self.physics.convection.zones(self.state)</span>
+<span class="line" id="L281"><span class="ln">281</span>            self.physics.network.light_elements(self.state, self.start, self.state.timestep)</span>
+<span class="line" id="L282"><span class="ln">282</span>        self.numerics.rezoner.restore_fitting_point(self.state)</span>
+<span class="line" id="L283"><span class="ln">283</span></span>
+<span class="line" id="L284"><span class="ln">284</span>    def _stage_timestep(self) -&gt; None:</span>
+<span class="line" id="L285"><span class="ln">285</span>        &quot;&quot;&quot;Stage 8: the next step&#x27;s length, the history row, the stopping conditions.&quot;&quot;&quot;</span>
+<span class="line" id="L286"><span class="ln">286</span></span>
+<span class="line" id="L287"><span class="ln">287</span>        self.state.timestep = self.numerics.timestep(self.state, self.start)</span>
+<span class="line" id="L288"><span class="ln">288</span>        if self.numerics.timestep.counts_model(self.state):   # YREC&#x27;s rule (main.f 1077)</span>
+<span class="line" id="L289"><span class="ln">289</span>            self.state.model_number += 1</span>
+<span class="line" id="L290"><span class="ln">290</span>        for output in self.outputs:</span>
+<span class="line" id="L291"><span class="ln">291</span>            output(self)</span>
+<span class="line" id="L292"><span class="ln">292</span>        self.history.append(self.state)</span>
+<span class="line" id="L293"><span class="ln">293</span>        # OOP numerics: the stops in turn until one is met (YREC&#x27;s IF ... ELSE IF: a met stop skips the rest).</span>
+<span class="line" id="L294"><span class="ln">294</span>        self.stopped_by = next((stop for stop in self.stops if stop(self)), None)</span>
+<span class="line" id="L295"><span class="ln">295</span>        self._outcome = Outcome.END if self.stopped_by is not None else Outcome.NEXT</span>
+<span class="line" id="L296"><span class="ln">296</span></span>
+<span class="line" id="L297"><span class="ln">297</span>    # --- Branching --------------------------------------------------------------------------------------------</span>
+<span class="line" id="L298"><span class="ln">298</span></span>
+<span class="line" id="L299"><span class="ln">299</span>    def copy(self) -&gt; Model:</span>
+<span class="line" id="L300"><span class="ln">300</span>        &quot;&quot;&quot;A branch: copies state, start, config, history, controls, stops, and hooks; shares physics and numerics.&quot;&quot;&quot;</span>
+<span class="line" id="L301"><span class="ln">301</span></span>
+<span class="line" id="L302"><span class="ln">302</span>        new = Model.__new__(Model)</span>
+<span class="line" id="L303"><span class="ln">303</span>        new.__dict__.update(self.__dict__)   # physics, numerics, storage shared (no second install)</span>
+<span class="line" id="L304"><span class="ln">304</span>        new.config = self.config.copy()</span>
+<span class="line" id="L305"><span class="ln">305</span>        new.state = self.state.copy()</span>
+<span class="line" id="L306"><span class="ln">306</span>        new.start = None if self.start is None else self.start.copy()</span>
+<span class="line" id="L307"><span class="ln">307</span>        new.history = self.history.copy()</span>
+<span class="line" id="L308"><span class="ln">308</span>        new.controls = list(self.controls)</span>
+<span class="line" id="L309"><span class="ln">309</span>        new.stops = list(self.stops)</span>
+<span class="line" id="L310"><span class="ln">310</span>        new.hooks = list(self.hooks)</span>
+<span class="line" id="L311"><span class="ln">311</span>        new.outputs = list(self.outputs)</span>
+<span class="line" id="L312"><span class="ln">312</span>        new.paused_at = self.paused_at</span>
+<span class="line" id="L313"><span class="ln">313</span>        new.retries = self.retries</span>
+<span class="line" id="L314"><span class="ln">314</span>        new.ages = self.ages</span>
+<span class="line" id="L315"><span class="ln">315</span>        new.stopped_by = self.stopped_by</span>
+<span class="line" id="L316"><span class="ln">316</span>        new._outcome = self._outcome</span>
+<span class="line" id="L317"><span class="ln">317</span>        return new</span></pre></details>
+</section>
+<section class='def' id='def-Model.__init__'><h3><span class='kind'>method</span>Model.__init__</h3>
+<p class='muted'>lines 123–143</p>
+<pre>def __init__(self, config: Config, state: State, physics: Physics | None = None,
+                 numerics: Numerics | None = None, storage=None) -&gt; None:</pre>
+
+<details><summary>External calls (1)</summary><p><code>storage.install</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L123"><span class="ln">123</span>    def __init__(self, config: Config, state: State, physics: Physics | None = None,</span>
+<span class="line" id="L124"><span class="ln">124</span>                 numerics: Numerics | None = None, storage=None) -&gt; None:</span>
+<span class="line" id="L125"><span class="ln">125</span>        self.config = config</span>
+<span class="line" id="L126"><span class="ln">126</span>        self.state = state</span>
+<span class="line" id="L127"><span class="ln">127</span>        self.start: State | None = None</span>
+<span class="line" id="L128"><span class="ln">128</span>        self.history = <a href="../../yrec-map/new/history.py.html#def-History" title="History in new/history.py">History</a>()</span>
+<span class="line" id="L129"><span class="ln">129</span>        self.controls: list[Control] = []</span>
+<span class="line" id="L130"><span class="ln">130</span>        self.stops: list[Stop] = []</span>
+<span class="line" id="L131"><span class="ln">131</span>        self.hooks: list[Hook] = []</span>
+<span class="line" id="L132"><span class="ln">132</span>        self.physics = physics if physics is not None else <a href="../../yrec-map/new/physics.py.html#def-Physics" title="Physics in new/physics.py">Physics</a>()</span>
+<span class="line" id="L133"><span class="ln">133</span>        self.numerics = numerics if numerics is not None else <a href="../../yrec-map/new/numerics.py.html#def-Numerics" title="Numerics in new/numerics.py">Numerics</a>()</span>
+<span class="line" id="L134"><span class="ln">134</span>        self.paused_at: str | None = None</span>
+<span class="line" id="L135"><span class="ln">135</span>        self.retries = 0</span>
+<span class="line" id="L136"><span class="ln">136</span>        self.ages = True                     # whether the current step ages the star (TimestepBase.ages)</span>
+<span class="line" id="L137"><span class="ln">137</span>        self.stopped_by: Stop | None = None  # the stop that ended the run, if any</span>
+<span class="line" id="L138"><span class="ln">138</span>        self._outcome = Outcome.NEXT</span>
+<span class="line" id="L139"><span class="ln">139</span>        self.outputs: list[Output] = []</span>
+<span class="line" id="L140"><span class="ln">140</span>        self.storage = storage</span>
+<span class="line" id="L141"><span class="ln">141</span>        if storage is not None:</span>
+<span class="line" id="L142"><span class="ln">142</span>            # The Model installs its families (pyrec&#x27;s hook: its chains call these instances&#x27; kernels).</span>
+<span class="line" id="L143"><span class="ln">143</span>            storage.install(self.physics, self.numerics)</span></pre></details>
+</section>
+<section class='def' id='def-Model.from_npz'><h3><span class='kind'>method</span>Model.from_npz</h3>
+<p class='muted'>lines 146–150</p>
+<pre>def from_npz(cls, path: str | Path, config: Config, physics: Physics | None = None,
+                 numerics: Numerics | None = None) -&gt; Model:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A model from a State saved with State.to_npz (a branch from a saved model).</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>cls</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L146"><span class="ln">146</span>    def from_npz(cls, path: str | Path, config: Config, physics: Physics | None = None,</span>
+<span class="line" id="L147"><span class="ln">147</span>                 numerics: Numerics | None = None) -&gt; Model:</span>
+<span class="line" id="L148"><span class="ln">148</span>        &quot;&quot;&quot;A model from a State saved with State.to_npz (a branch from a saved model).&quot;&quot;&quot;</span>
+<span class="line" id="L149"><span class="ln">149</span></span>
+<span class="line" id="L150"><span class="ln">150</span>        return cls(config, State.<a href="../../yrec-map/new/state.py.html#def-State.from_npz" title="State.from_npz in new/state.py">from_npz</a>(path), physics, numerics)</span></pre></details>
+</section>
+<section class='def' id='def-Model.model'><h3><span class='kind'>method</span>Model.model</h3>
+<p class='muted'>lines 154–192</p>
+<pre>def model(self) -&gt; Outcome:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Advance the star one step, stage by stage (STAGES), running the hooks after each.
+
+Returns
+-------
+Outcome
+    NEXT, END (a stop condition met), or PAUSED (a hook asked; call again to resume).
+
+Raises
+------
+StepFailed
+    The structure did not converge and retries are off (the default: YREC stops).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-Model.run'>Model.run</a></li>
+</ul>
+<details><summary>External calls (8)</summary><p><code>any</code>, <code>getattr</code>, <code>hook</code>, <code>len</code> ×2, <code>names.index</code> ×2, <code>storage.bind</code>, <code>storage.load</code>, <code>storage.store</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L154"><span class="ln">154</span>    def model(self) -&gt; Outcome:</span>
+<span class="line" id="L155"><span class="ln">155</span>        &quot;&quot;&quot;Advance the star one step, stage by stage (STAGES), running the hooks after each.</span>
+<span class="line" id="L156"><span class="ln">156</span></span>
+<span class="line" id="L157"><span class="ln">157</span>        Returns</span>
+<span class="line" id="L158"><span class="ln">158</span>        -------</span>
+<span class="line" id="L159"><span class="ln">159</span>        Outcome</span>
+<span class="line" id="L160"><span class="ln">160</span>            NEXT, END (a stop condition met), or PAUSED (a hook asked; call again to resume).</span>
+<span class="line" id="L161"><span class="ln">161</span></span>
+<span class="line" id="L162"><span class="ln">162</span>        Raises</span>
+<span class="line" id="L163"><span class="ln">163</span>        ------</span>
+<span class="line" id="L164"><span class="ln">164</span>        StepFailed</span>
+<span class="line" id="L165"><span class="ln">165</span>            The structure did not converge and retries are off (the default: YREC stops).</span>
+<span class="line" id="L166"><span class="ln">166</span></span>
+<span class="line" id="L167"><span class="ln">167</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L168"><span class="ln">168</span>        names = [name for name, _ in STAGES]</span>
+<span class="line" id="L169"><span class="ln">169</span>        i = 0 if self.paused_at is None else names.index(self.paused_at) + 1</span>
+<span class="line" id="L170"><span class="ln">170</span>        self.paused_at = None</span>
+<span class="line" id="L171"><span class="ln">171</span>        if i == 0:</span>
+<span class="line" id="L172"><span class="ln">172</span>            self.retries = 0</span>
+<span class="line" id="L173"><span class="ln">173</span>        storage = self.storage</span>
+<span class="line" id="L174"><span class="ln">174</span>        if storage is not None:</span>
+<span class="line" id="L175"><span class="ln">175</span>            storage.bind(self)               # this Model&#x27;s State in the families&#x27; storage</span>
+<span class="line" id="L176"><span class="ln">176</span>        while i &lt; len(names):</span>
+<span class="line" id="L177"><span class="ln">177</span>            name = names[i]</span>
+<span class="line" id="L178"><span class="ln">178</span>            if storage is not None:</span>
+<span class="line" id="L179"><span class="ln">179</span>                storage.load(self.state)</span>
+<span class="line" id="L180"><span class="ln">180</span>            restart = getattr(self, f&quot;_stage_{name}&quot;)()</span>
+<span class="line" id="L181"><span class="ln">181</span>            if storage is not None:</span>
+<span class="line" id="L182"><span class="ln">182</span>                storage.store(self.state)</span>
+<span class="line" id="L183"><span class="ln">183</span>            if restart:                      # a failed structure, retried from `start`</span>
+<span class="line" id="L184"><span class="ln">184</span>                i = names.index(&#x27;mass_loss&#x27;)</span>
+<span class="line" id="L185"><span class="ln">185</span>                continue</span>
+<span class="line" id="L186"><span class="ln">186</span>            # Every hook runs; any True pauses (after the last stage there is nothing to pause).</span>
+<span class="line" id="L187"><span class="ln">187</span>            pause = [hook(self, name) is True for hook in self.hooks]</span>
+<span class="line" id="L188"><span class="ln">188</span>            if any(pause) and i + 1 &lt; len(names):</span>
+<span class="line" id="L189"><span class="ln">189</span>                self.paused_at = name</span>
+<span class="line" id="L190"><span class="ln">190</span>                return Outcome.PAUSED</span>
+<span class="line" id="L191"><span class="ln">191</span>            i += 1</span>
+<span class="line" id="L192"><span class="ln">192</span>        return self._outcome</span></pre></details>
+</section>
+<section class='def' id='def-Model.run'><h3><span class='kind'>method</span>Model.run</h3>
+<p class='muted'>lines 194–205</p>
+<pre>def run(self, n_steps: int | None = None) -&gt; Outcome:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Call model() until a stop condition, or for n_steps steps (pauses are resumed at once).</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L194"><span class="ln">194</span>    def run(self, n_steps: int | None = None) -&gt; Outcome:</span>
+<span class="line" id="L195"><span class="ln">195</span>        &quot;&quot;&quot;Call model() until a stop condition, or for n_steps steps (pauses are resumed at once).&quot;&quot;&quot;</span>
+<span class="line" id="L196"><span class="ln">196</span></span>
+<span class="line" id="L197"><span class="ln">197</span>        done = 0</span>
+<span class="line" id="L198"><span class="ln">198</span>        while n_steps is None or done &lt; n_steps:</span>
+<span class="line" id="L199"><span class="ln">199</span>            outcome = self.<a href="#def-Model.model" title="Model.model in new/model.py">model</a>()</span>
+<span class="line" id="L200"><span class="ln">200</span>            if outcome is Outcome.PAUSED:</span>
+<span class="line" id="L201"><span class="ln">201</span>                continue</span>
+<span class="line" id="L202"><span class="ln">202</span>            done += 1</span>
+<span class="line" id="L203"><span class="ln">203</span>            if outcome is Outcome.END:</span>
+<span class="line" id="L204"><span class="ln">204</span>                return outcome</span>
+<span class="line" id="L205"><span class="ln">205</span>        return Outcome.NEXT</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_controls'><h3><span class='kind'>method</span>Model._stage_controls</h3>
+<p class='muted'>lines 209–213</p>
+<pre>def _stage_controls(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 1: the controls, in order.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>control</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L209"><span class="ln">209</span>    def _stage_controls(self) -&gt; None:</span>
+<span class="line" id="L210"><span class="ln">210</span>        &quot;&quot;&quot;Stage 1: the controls, in order.&quot;&quot;&quot;</span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span>        for control in self.controls:</span>
+<span class="line" id="L213"><span class="ln">213</span>            control(self)</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_start'><h3><span class='kind'>method</span>Model._stage_start</h3>
+<p class='muted'>lines 215–225</p>
+<pre>def _stage_start(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 2: the start of the step. (YREC saves the start-of-step composition after mass loss:
+not yet followed.)</pre></details>
+
+
+<details><summary>External calls (3)</summary><p><code>self.numerics.timestep.ages</code>, <code>self.start.assign</code>, <code>self.state.copy</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L215"><span class="ln">215</span>    def _stage_start(self) -&gt; None:</span>
+<span class="line" id="L216"><span class="ln">216</span>        &quot;&quot;&quot;Stage 2: the start of the step. (YREC saves the start-of-step composition after mass loss:</span>
+<span class="line" id="L217"><span class="ln">217</span>        not yet followed.)&quot;&quot;&quot;</span>
+<span class="line" id="L218"><span class="ln">218</span></span>
+<span class="line" id="L219"><span class="ln">219</span>        # The step before&#x27;s start State takes the values in place (a quarter of a new copy&#x27;s time: no arrays to</span>
+<span class="line" id="L220"><span class="ln">220</span>        # allocate); nothing keeps it past its step (a branch copies it, Model.copy).</span>
+<span class="line" id="L221"><span class="ln">221</span>        if self.start is None or self.start is self.state:</span>
+<span class="line" id="L222"><span class="ln">222</span>            self.start = self.state.copy()</span>
+<span class="line" id="L223"><span class="ln">223</span>        else:</span>
+<span class="line" id="L224"><span class="ln">224</span>            self.start.assign(self.state)</span>
+<span class="line" id="L225"><span class="ln">225</span>        self.ages = self.numerics.timestep.ages(self.state)   # OOP numerics: main.f 712-720, before mass loss</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_mass_loss'><h3><span class='kind'>method</span>Model._stage_mass_loss</h3>
+<p class='muted'>lines 227–232</p>
+<pre>def _stage_mass_loss(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 3: mass loss or accretion, on a step that ages the star (main.f 721); the family may shorten
+the step.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>self.physics.mass_loss</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L227"><span class="ln">227</span>    def _stage_mass_loss(self) -&gt; None:</span>
+<span class="line" id="L228"><span class="ln">228</span>        &quot;&quot;&quot;Stage 3: mass loss or accretion, on a step that ages the star (main.f 721); the family may shorten</span>
+<span class="line" id="L229"><span class="ln">229</span>        the step.&quot;&quot;&quot;</span>
+<span class="line" id="L230"><span class="ln">230</span></span>
+<span class="line" id="L231"><span class="ln">231</span>        if self.ages:</span>
+<span class="line" id="L232"><span class="ln">232</span>            self.state.timestep = self.physics.mass_loss(self.state, self.state.timestep)</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_composition'><h3><span class='kind'>method</span>Model._stage_composition</h3>
+<p class='muted'>lines 234–246</p>
+<pre>def _stage_composition(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 4, on a step that ages the star: the start-of-step composition saved (network.save_start), then
+burning, mixing, and settling with the current structure (YREC&#x27;s MIX at level 1: the composition operator,
+pyrec_oop.mixing.advance_composition, which calls the convection, network, and diffusion families in MIX&#x27;s
+order), the zones&#x27; edges JCORE and JENV kept in the State, then the age (timestep.advance_age).</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>self.numerics.timestep.advance_age</code>, <code>self.physics.network.save_start</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/mixing.py.html#def-advance_composition' title='advance_composition in new/mixing.py'>advance_composition</a><a class='at' href='#L244' title='the call, line 244'>244</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L234"><span class="ln">234</span>    def _stage_composition(self) -&gt; None:</span>
+<span class="line" id="L235"><span class="ln">235</span>        &quot;&quot;&quot;Stage 4, on a step that ages the star: the start-of-step composition saved (network.save_start), then</span>
+<span class="line" id="L236"><span class="ln">236</span>        burning, mixing, and settling with the current structure (YREC&#x27;s MIX at level 1: the composition operator,</span>
+<span class="line" id="L237"><span class="ln">237</span>        pyrec_oop.mixing.advance_composition, which calls the convection, network, and diffusion families in MIX&#x27;s</span>
+<span class="line" id="L238"><span class="ln">238</span>        order), the zones&#x27; edges JCORE and JENV kept in the State, then the age (timestep.advance_age).&quot;&quot;&quot;</span>
+<span class="line" id="L239"><span class="ln">239</span></span>
+<span class="line" id="L240"><span class="ln">240</span>        if not self.ages:</span>
+<span class="line" id="L241"><span class="ln">241</span>            return</span>
+<span class="line" id="L242"><span class="ln">242</span>        st = self.state</span>
+<span class="line" id="L243"><span class="ln">243</span>        self.physics.network.save_start(st)</span>
+<span class="line" id="L244"><span class="ln">244</span>        zones = <a href="../../yrec-map/new/mixing.py.html#def-advance_composition" title="advance_composition in new/mixing.py">advance_composition</a>(st, self.physics, st.timestep, 1)</span>
+<span class="line" id="L245"><span class="ln">245</span>        st.core_shell, st.envelope_base_shell = zones.core_shell, zones.envelope_base_shell</span>
+<span class="line" id="L246"><span class="ln">246</span>        self.numerics.timestep.advance_age(st)</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_rezone'><h3><span class='kind'>method</span>Model._stage_rezone</h3>
+<p class='muted'>lines 248–251</p>
+<pre>def _stage_rezone(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 5: the shells placed.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>self.numerics.rezoner</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L248"><span class="ln">248</span>    def _stage_rezone(self) -&gt; None:</span>
+<span class="line" id="L249"><span class="ln">249</span>        &quot;&quot;&quot;Stage 5: the shells placed.&quot;&quot;&quot;</span>
+<span class="line" id="L250"><span class="ln">250</span></span>
+<span class="line" id="L251"><span class="ln">251</span>        self.numerics.rezoner(self.state)</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_structure'><h3><span class='kind'>method</span>Model._stage_structure</h3>
+<p class='muted'>lines 253–269</p>
+<pre>def _stage_structure(self) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 6: the structure solved; on failure, retry from `start` with a shorter step, or stop.</pre></details>
+
+
+<details><summary>External calls (5)</summary><p><code>abs</code>, <code>self.config.get</code>, <code>self.numerics.solver</code>, <code>self.physics.network.light_elements_start</code>, <code>self.state.assign</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L253"><span class="ln">253</span>    def _stage_structure(self) -&gt; bool:</span>
+<span class="line" id="L254"><span class="ln">254</span>        &quot;&quot;&quot;Stage 6: the structure solved; on failure, retry from `start` with a shorter step, or stop.&quot;&quot;&quot;</span>
+<span class="line" id="L255"><span class="ln">255</span></span>
+<span class="line" id="L256"><span class="ln">256</span>        # OOP numerics: a step that does not age the star is solved with a negative time step (main.f 826-827).</span>
+<span class="line" id="L257"><span class="ln">257</span>        timestep = self.state.timestep if self.ages else -abs(self.state.timestep)</span>
+<span class="line" id="L258"><span class="ln">258</span>        self.physics.network.light_elements_start(self.state)        # main.f 799-816, before the solver</span>
+<span class="line" id="L259"><span class="ln">259</span>        result = self.numerics.solver(self.state, self.start, self.physics, timestep)</span>
+<span class="line" id="L260"><span class="ln">260</span>        if result.converged:</span>
+<span class="line" id="L261"><span class="ln">261</span>            return False</span>
+<span class="line" id="L262"><span class="ln">262</span>        if not self.config.get(&#x27;run&#x27;, &#x27;retry_failed_step&#x27;) or self.retries &gt;= self.MAX_RETRIES:</span>
+<span class="line" id="L263"><span class="ln">263</span>            raise <a href="#def-StepFailed" title="StepFailed in new/model.py">StepFailed</a>(f&quot;model {self.state.model_number}: the structure did not converge &quot;</span>
+<span class="line" id="L264"><span class="ln">264</span>                             f&quot;({result.iterations} iterations; retries {self.retries})&quot;)</span>
+<span class="line" id="L265"><span class="ln">265</span>        self.retries += 1</span>
+<span class="line" id="L266"><span class="ln">266</span>        timestep = self.start.timestep * self.RETRY_FACTOR ** self.retries</span>
+<span class="line" id="L267"><span class="ln">267</span>        self.state.assign(self.start)        # in place, so that a bound State stays bound</span>
+<span class="line" id="L268"><span class="ln">268</span>        self.state.timestep = timestep</span>
+<span class="line" id="L269"><span class="ln">269</span>        return True</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_zones'><h3><span class='kind'>method</span>Model._stage_zones</h3>
+<p class='muted'>lines 271–282</p>
+<pre>def _stage_zones(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 7, in YREC&#x27;s order: the zones&#x27; edges (findsh), the light elements with the zones (convec,
+lirate88, liburn; when the network says they are due), the fitting point.
+
+The rotation runs inside the structure stage (YREC&#x27;s structure-rotation iteration, ITDIF1), where
+the solver calls physics.rotation.</pre></details>
+
+
+<details><summary>External calls (5)</summary><p><code>self.numerics.rezoner.locate_zones</code>, <code>self.numerics.rezoner.restore_fitting_point</code>, <code>self.physics.convection.zones</code>, <code>self.physics.network.light_elements</code>, <code>self.physics.network.light_elements_due</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L271"><span class="ln">271</span>    def _stage_zones(self) -&gt; None:</span>
+<span class="line" id="L272"><span class="ln">272</span>        &quot;&quot;&quot;Stage 7, in YREC&#x27;s order: the zones&#x27; edges (findsh), the light elements with the zones (convec,</span>
+<span class="line" id="L273"><span class="ln">273</span>        lirate88, liburn; when the network says they are due), the fitting point.</span>
+<span class="line" id="L274"><span class="ln">274</span></span>
+<span class="line" id="L275"><span class="ln">275</span>        The rotation runs inside the structure stage (YREC&#x27;s structure-rotation iteration, ITDIF1), where</span>
+<span class="line" id="L276"><span class="ln">276</span>        the solver calls physics.rotation.&quot;&quot;&quot;</span>
+<span class="line" id="L277"><span class="ln">277</span></span>
+<span class="line" id="L278"><span class="ln">278</span>        self.numerics.rezoner.locate_zones(self.state)        # OOP numerics: findsh (main.f 1013-1014)</span>
+<span class="line" id="L279"><span class="ln">279</span>        if self.physics.network.light_elements_due(self.state, self.state.timestep):</span>
+<span class="line" id="L280"><span class="ln">280</span>            self.physics.convection.zones(self.state)</span>
+<span class="line" id="L281"><span class="ln">281</span>            self.physics.network.light_elements(self.state, self.start, self.state.timestep)</span>
+<span class="line" id="L282"><span class="ln">282</span>        self.numerics.rezoner.restore_fitting_point(self.state)</span></pre></details>
+</section>
+<section class='def' id='def-Model._stage_timestep'><h3><span class='kind'>method</span>Model._stage_timestep</h3>
+<p class='muted'>lines 284–295</p>
+<pre>def _stage_timestep(self) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Stage 8: the next step&#x27;s length, the history row, the stopping conditions.</pre></details>
+
+
+<details><summary>External calls (5)</summary><p><code>next</code>, <code>output</code>, <code>self.numerics.timestep</code>, <code>self.numerics.timestep.counts_model</code>, <code>stop</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L284"><span class="ln">284</span>    def _stage_timestep(self) -&gt; None:</span>
+<span class="line" id="L285"><span class="ln">285</span>        &quot;&quot;&quot;Stage 8: the next step&#x27;s length, the history row, the stopping conditions.&quot;&quot;&quot;</span>
+<span class="line" id="L286"><span class="ln">286</span></span>
+<span class="line" id="L287"><span class="ln">287</span>        self.state.timestep = self.numerics.timestep(self.state, self.start)</span>
+<span class="line" id="L288"><span class="ln">288</span>        if self.numerics.timestep.counts_model(self.state):   # YREC&#x27;s rule (main.f 1077)</span>
+<span class="line" id="L289"><span class="ln">289</span>            self.state.model_number += 1</span>
+<span class="line" id="L290"><span class="ln">290</span>        for output in self.outputs:</span>
+<span class="line" id="L291"><span class="ln">291</span>            output(self)</span>
+<span class="line" id="L292"><span class="ln">292</span>        self.history.<a href="../../yrec-map/new/history.py.html#def-History.append" title="History.append in new/history.py">append</a>(self.state)</span>
+<span class="line" id="L293"><span class="ln">293</span>        # OOP numerics: the stops in turn until one is met (YREC&#x27;s IF ... ELSE IF: a met stop skips the rest).</span>
+<span class="line" id="L294"><span class="ln">294</span>        self.stopped_by = next((stop for stop in self.stops if stop(self)), None)</span>
+<span class="line" id="L295"><span class="ln">295</span>        self._outcome = Outcome.END if self.stopped_by is not None else Outcome.NEXT</span></pre></details>
+</section>
+<section class='def' id='def-Model.copy'><h3><span class='kind'>method</span>Model.copy</h3>
+<p class='muted'>lines 299–317</p>
+<pre>def copy(self) -&gt; Model:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A branch: copies state, start, config, history, controls, stops, and hooks; shares physics and numerics.</pre></details>
+
+
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='#def-Model'>Model</a></li>
+</ul>
+<details><summary>External calls (6)</summary><p><code>Model.__new__</code>, <code>list</code> ×4, <code>new.__dict__.update</code>, <code>self.config.copy</code>, <code>self.start.copy</code>, <code>self.state.copy</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L299"><span class="ln">299</span>    def copy(self) -&gt; Model:</span>
+<span class="line" id="L300"><span class="ln">300</span>        &quot;&quot;&quot;A branch: copies state, start, config, history, controls, stops, and hooks; shares physics and numerics.&quot;&quot;&quot;</span>
+<span class="line" id="L301"><span class="ln">301</span></span>
+<span class="line" id="L302"><span class="ln">302</span>        new = Model.__new__(Model)</span>
+<span class="line" id="L303"><span class="ln">303</span>        new.__dict__.update(self.__dict__)   # physics, numerics, storage shared (no second install)</span>
+<span class="line" id="L304"><span class="ln">304</span>        new.config = self.config.copy()</span>
+<span class="line" id="L305"><span class="ln">305</span>        new.state = self.state.copy()</span>
+<span class="line" id="L306"><span class="ln">306</span>        new.start = None if self.start is None else self.start.copy()</span>
+<span class="line" id="L307"><span class="ln">307</span>        new.history = self.history.<a href="../../yrec-map/new/history.py.html#def-History.copy" title="History.copy in new/history.py">copy</a>()</span>
+<span class="line" id="L308"><span class="ln">308</span>        new.controls = list(self.controls)</span>
+<span class="line" id="L309"><span class="ln">309</span>        new.stops = list(self.stops)</span>
+<span class="line" id="L310"><span class="ln">310</span>        new.hooks = list(self.hooks)</span>
+<span class="line" id="L311"><span class="ln">311</span>        new.outputs = list(self.outputs)</span>
+<span class="line" id="L312"><span class="ln">312</span>        new.paused_at = self.paused_at</span>
+<span class="line" id="L313"><span class="ln">313</span>        new.retries = self.retries</span>
+<span class="line" id="L314"><span class="ln">314</span>        new.ages = self.ages</span>
+<span class="line" id="L315"><span class="ln">315</span>        new.stopped_by = self.stopped_by</span>
+<span class="line" id="L316"><span class="ln">316</span>        new._outcome = self._outcome</span>
+<span class="line" id="L317"><span class="ln">317</span>        return new</span></pre></details>
+</section>
+<section class='def' id='def-yrec_stops'><h3><span id="L318"></span><span id="L319"></span><span class='kind'>function</span>yrec_stops</h3>
+<p class='muted'>lines 320–331</p>
+<pre>def yrec_stops(config: Config | None = None) -&gt; list[Stop]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>YREC&#x27;s stopping conditions (main.f 1087-1126), in its order: ENDAGE; the central D, X, Y below END_DCEN,
+END_XCEN, END_YCEN (each printed); the star calibration (CHKSCAL, LCALST). Each is a callable stop(model) -&gt;
+bool with an `outcome` (&#x27;end_kind&#x27;: the kind card done; &#x27;rescale&#x27;: CHKSCAL matched, the next kind card); the
+first met ends the run, so a met ENDAGE skips the rest and a met abundance skips the calibration, as in main.f.
+
+The stops read the per-kind-card settings from pyrec&#x27;s modules, where the run&#x27;s setup
+put them (config is not read yet: its schema maps only end_age and end_central_x); they import pyrec.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/driver.py.html#def-YRECDriver.__init__'>YRECDriver.__init__</a> <span class='muted'>(new/driver.py)</span></li>
+<li><a href='../../yrec-map/new/families.py.html#def-stop_outcome'>stop_outcome</a> <span class='muted'>(new/families.py)</span></li>
+</ul>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/timestep/default.py.html#def-stops' title='stops in new/timestep/default.py'>stops</a><a class='at' href='#L331' title='the call, line 331'>331</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L320"><span class="ln">320</span>def yrec_stops(config: Config | None = None) -&gt; list[Stop]:</span>
+<span class="line" id="L321"><span class="ln">321</span>    &quot;&quot;&quot;YREC&#x27;s stopping conditions (main.f 1087-1126), in its order: ENDAGE; the central D, X, Y below END_DCEN,</span>
+<span class="line" id="L322"><span class="ln">322</span>    END_XCEN, END_YCEN (each printed); the star calibration (CHKSCAL, LCALST). Each is a callable stop(model) -&gt;</span>
+<span class="line" id="L323"><span class="ln">323</span>    bool with an `outcome` (&#x27;end_kind&#x27;: the kind card done; &#x27;rescale&#x27;: CHKSCAL matched, the next kind card); the</span>
+<span class="line" id="L324"><span class="ln">324</span>    first met ends the run, so a met ENDAGE skips the rest and a met abundance skips the calibration, as in main.f.</span>
+<span class="line" id="L325"><span class="ln">325</span></span>
+<span class="line" id="L326"><span class="ln">326</span>    The stops read the per-kind-card settings from pyrec&#x27;s modules, where the run&#x27;s setup</span>
+<span class="line" id="L327"><span class="ln">327</span>    put them (config is not read yet: its schema maps only end_age and end_central_x); they import pyrec.</span>
+<span class="line" id="L328"><span class="ln">328</span></span>
+<span class="line" id="L329"><span class="ln">329</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L330"><span class="ln">330</span>    from pyrec_oop.timestep.default import stops</span>
+<span class="line" id="L331"><span class="ln">331</span>    return <a href="../../yrec-map/new/timestep/default.py.html#def-stops" title="stops in new/timestep/default.py">stops</a>()</span></pre></details>
+</section>
+</main></body></html>

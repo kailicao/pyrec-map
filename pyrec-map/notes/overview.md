@@ -34,10 +34,10 @@ One rule makes these possible: **everything that changes during a run lives in t
 
 pyrec comes in two versions:
 
-1. **The Fortran-tracking pyrec,** the translation as it is: one Python module per Fortran file, Numba kernels, byte-identical to YREC on the 1 M☉ ZAMS case and the solar model (YREC's test-suite case `Test_solarGS98_base`).
-2. **The object-oriented pyrec,** the design on these pages, committed with the first in one commit (Nov 19, 2026) as the package `pyrec_oop`. Once it no longer runs through the Fortran-tracking routines, it becomes pyrec's main branch, and the Fortran-tracking version moves to a branch of its own, relabeled "legacy" (a relabeling only).
+1. **The Fortran-tracking pyrec,** the translation as it is: one Python module per Fortran file, Numba kernels, byte-identical to YREC on all 51 cases of YREC's test suite (Dec 3, 2026). It is pyrec's branch `legacy`.
+2. **The object-oriented pyrec,** the design on these pages, as the package `pyrec_oop`: pyrec's branch `main`, which stands alone, the translation's modules moved into its folders by topic, and is byte-identical to YREC on the same 51 cases.
 
-This site shows both, cross-referenced: each family's section of [The families](families.md) names the Fortran-tracking routines its default wraps, and each file's page the family that wraps it (and is to replace it). The object-oriented version runs in pyrec as `pyrec_oop`, beside the Fortran-tracking path (`PYREC_FAMILIES=0`).
+This site shows both, cross-referenced: Each file's page shows the Fortran-tracking routines beside their Fortran and names the family whose default wraps them, linked to that method on the object-oriented version's own pages, which link back; each family's section of [The families](families.md) names the routines its default wraps.
 
 ## The model
 
@@ -83,9 +83,9 @@ Model                       # one star; model() advances it one step
 1. the controls, in order (below);
 2. `start = state.copy()`, and whether the step ages the star (`timestep`);
 3. mass loss or accretion (`mass_loss`), on a step that ages the star;
-4. burning, mixing, and settling of the composition over the step, with the current structure (`convection`, whose mixing calls `network` and `diffusion` as YREC's MIX does), and the age advanced;
+4. burning, mixing, and settling of the composition over the step, with the current structure (YREC's MIX as one sequence, `advance_composition`, through `convection`, `network`, and `diffusion` in MIX's order), and the age advanced;
 5. the shells placed (`rezoner`);
-6. the structure solved for $`P`$, $`T`$, $`r`$, and $`L`$ at fixed composition, the burning and mixing redone with the new structure (`solver`, which calls `eos`, `opacity`, `atmosphere`, and `network`, and with rotation the `rotation` family, which YREC iterates with the structure);
+6. the structure solved for $`P`$, $`T`$, $`r`$, and $`L`$ at fixed composition, the burning and mixing redone with the new structure (`solver`, which calls `eos`, `opacity`, `atmosphere`, and `network`, and with rotation the `rotation` family, which YREC iterates with the structure; at levels 3 and 4 the solver redoes the composition with the same sequence, after the light elements at the start of the step, `network`);
 7. the zones located, and the light elements burned (`rezoner`, `convection`, `network`);
 8. the next step's length (`timestep`), the output, a summary row added to `history`, and the stopping conditions checked.
 

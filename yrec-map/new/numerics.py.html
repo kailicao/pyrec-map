@@ -1,0 +1,577 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>new/numerics.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ Object-oriented version / numerics.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><main>
+<h1>numerics.py</h1>
+<p class='muted'>Object-oriented version: 215 lines · 16 definitions</p>
+<h2>Header comments</h2>
+<pre class='doc'>The numerical families: how the equations are solved.
+
+These are stage families: the step calls each by stage, on the State, and none is called point by point inside a
+compiled chain (the solver&#x27;s own chain, coefft&#x27;s loop, calls the physics families&#x27; kernels). Each base class fixes
+the interface; the defaults, YREC&#x27;s (pyrec_oop.solver.default, .timestep, .rezoner), wrap pyrec&#x27;s routines unchanged.
+
+Renamed (Nov 18, 2026: the base class is the family&#x27;s name plus Base, the default the plain name):
+StructureSolver -&gt; SolverBase (default Solver), TimeStep -&gt; TimestepBase (default Timestep), Rezoner (the base)
+-&gt; RezonerBase (default Rezoner).
+
+Classes
+-------
+SolverBase : The Henyey iteration for P, T, r, and L at fixed composition.
+TimestepBase : The next step&#x27;s length.
+RezonerBase : Placing the shells, and the shells&#x27; bookkeeping (the zones&#x27; edges; the fitting point).
+SolveResult : What the solver returns.
+Numerics : The bundle of the three.</pre>
+
+
+<h2>Contents</h2><ul class='toc'>
+<li><a href='#def-SolveResult'>SolveResult</a> <span class='muted'>class · The solver&#x27;s outcome. A result with converged False is a failed step: the Model restores `</span></li>
+<li><a href='#def-SolverBase'>SolverBase</a> <span class='muted'>class · The structure solver: the Henyey iteration (CRRECT&#x27;s levels 1-4), whose point loop (COEFFT</span></li>
+<li><a href='#def-SolverBase.__call__'>SolverBase.__call__</a> <span class='muted'>method · Solve the structure at fixed composition over one step, in place.</span></li>
+<li><a href='#def-SolverBase.residuals'>SolverBase.residuals</a> <span class='muted'>method · The structure equations&#x27; residuals per shell on `state`, for diagnostics: shape (n_equatio</span></li>
+<li><a href='#def-TimestepBase'>TimestepBase</a> <span class='muted'>class · Choosing the next step&#x27;s length. Its controls (YREC&#x27;s ATIME limits, or any other) are the </span></li>
+<li><a href='#def-TimestepBase.__call__'>TimestepBase.__call__</a> <span class='muted'>method · The next time step.</span></li>
+<li><a href='#def-TimestepBase.ages'>TimestepBase.ages</a> <span class='muted'>method · Whether this step ages the star, read at the step&#x27;s start; False for a step at zero time (</span></li>
+<li><a href='#def-TimestepBase.advance_age'>TimestepBase.advance_age</a> <span class='muted'>method · The age advanced by the step (after the composition stage; YREC&#x27;s DDAGE, DAGE). Default: t</span></li>
+<li><a href='#def-TimestepBase.counts_model'>TimestepBase.counts_model</a> <span class='muted'>method · Whether this step adds one to the model number (YREC: not on a pure rescaling kind card).</span></li>
+<li><a href='#def-RezonerBase'>RezonerBase</a> <span class='muted'>class · Placing the shells, and the shells&#x27; bookkeeping: the edges of the convective core, the sur</span></li>
+<li><a href='#def-RezonerBase.__call__'>RezonerBase.__call__</a> <span class='muted'>method · Rezone the star in place: n_shells, the arrays, and YREC&#x27;s start-of-step copies on the new</span></li>
+<li><a href='#def-RezonerBase.locate_zones'>RezonerBase.locate_zones</a> <span class='muted'>method · The edges of the convective core, the surface convection zone, and the hydrogen shell (cor</span></li>
+<li><a href='#def-RezonerBase.restore_fitting_point'>RezonerBase.restore_fitting_point</a> <span class='muted'>method · Restore the earlier fitting point after accretion (state.new_fitting_point), in place. Not</span></li>
+<li><a href='#def-Numerics'>Numerics</a> <span class='muted'>class · The three numerical families.</span></li>
+<li><a href='#def-Numerics.yrec'>Numerics.yrec</a> <span class='muted'>method · YREC&#x27;s numerics: the defaults Solver, Timestep, Rezoner (they import pyrec).</span></li>
+<li><a href='#def-Numerics.families'>Numerics.families</a> <span class='muted'>method · The families by name.</span></li>
+</ul>
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-SolveResult'><h3><span id="L1"></span><span id="L2"></span><span id="L3"></span><span id="L4"></span><span id="L5"></span><span id="L6"></span><span id="L7"></span><span id="L8"></span><span id="L9"></span><span id="L10"></span><span id="L11"></span><span id="L12"></span><span id="L13"></span><span id="L14"></span><span id="L15"></span><span id="L16"></span><span id="L17"></span><span id="L18"></span><span id="L19"></span><span id="L20"></span><span id="L21"></span><span id="L22"></span><span id="L23"></span><span id="L24"></span><span id="L25"></span><span id="L26"></span><span id="L27"></span><span id="L28"></span><span id="L29"></span><span id="L30"></span><span id="L31"></span><span id="L32"></span><span id="L33"></span><span id="L34"></span><span class='kind'>class</span>SolveResult</h3>
+<p class='muted'>lines 35–54</p>
+<pre>class SolveResult(NamedTuple):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The solver&#x27;s outcome. A result with converged False is a failed step: the Model restores `start` and retries
+with a shorter step when the config asks (run.retry_failed_step), or stops (the default, YREC&#x27;s).
+
+converged : bool
+    False when the iteration diverged or ran out of iterations (YREC&#x27;s LARGE).
+iterations : int
+    Iterations done (YREC&#x27;s ITDONE).
+residuals : np.ndarray or None
+    Per equation and shell, the last iteration&#x27;s residuals or corrections, for diagnostics (shape (n_equations
+    + 1, n_shells + 1), index 0 unused, as State&#x27;s arrays); None when the solver does not report them (YREC&#x27;s
+    default does not).
+reason : str
+    Why it failed (&#x27;&#x27; when converged): e.g. &#x27;diverged&#x27;, &#x27;not converged at level 4&#x27;.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/solver/default.py.html#def-Solver.__call__'>Solver.__call__</a> <span class='muted'>(new/solver/default.py)</span></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L35"><span class="ln">35</span>class SolveResult(NamedTuple):</span>
+<span class="line" id="L36"><span class="ln">36</span>    &quot;&quot;&quot;The solver&#x27;s outcome. A result with converged False is a failed step: the Model restores `start` and retries</span>
+<span class="line" id="L37"><span class="ln">37</span>    with a shorter step when the config asks (run.retry_failed_step), or stops (the default, YREC&#x27;s).</span>
+<span class="line" id="L38"><span class="ln">38</span></span>
+<span class="line" id="L39"><span class="ln">39</span>    converged : bool</span>
+<span class="line" id="L40"><span class="ln">40</span>        False when the iteration diverged or ran out of iterations (YREC&#x27;s LARGE).</span>
+<span class="line" id="L41"><span class="ln">41</span>    iterations : int</span>
+<span class="line" id="L42"><span class="ln">42</span>        Iterations done (YREC&#x27;s ITDONE).</span>
+<span class="line" id="L43"><span class="ln">43</span>    residuals : np.ndarray or None</span>
+<span class="line" id="L44"><span class="ln">44</span>        Per equation and shell, the last iteration&#x27;s residuals or corrections, for diagnostics (shape (n_equations</span>
+<span class="line" id="L45"><span class="ln">45</span>        + 1, n_shells + 1), index 0 unused, as State&#x27;s arrays); None when the solver does not report them (YREC&#x27;s</span>
+<span class="line" id="L46"><span class="ln">46</span>        default does not).</span>
+<span class="line" id="L47"><span class="ln">47</span>    reason : str</span>
+<span class="line" id="L48"><span class="ln">48</span>        Why it failed (&#x27;&#x27; when converged): e.g. &#x27;diverged&#x27;, &#x27;not converged at level 4&#x27;.</span>
+<span class="line" id="L49"><span class="ln">49</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L50"><span class="ln">50</span></span>
+<span class="line" id="L51"><span class="ln">51</span>    converged: bool</span>
+<span class="line" id="L52"><span class="ln">52</span>    iterations: int</span>
+<span class="line" id="L53"><span class="ln">53</span>    residuals: np.ndarray | None = None</span>
+<span class="line" id="L54"><span class="ln">54</span>    reason: str = &#x27;&#x27;</span></pre></details>
+</section>
+<section class='def' id='def-SolverBase'><h3><span id="L55"></span><span id="L56"></span><span class='kind'>class</span>SolverBase</h3>
+<p class='muted'>lines 57–106</p>
+<pre>class SolverBase(Family):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The structure solver: the Henyey iteration (CRRECT&#x27;s levels 1-4), whose point loop (COEFFT) calls the eos,
+opacity, atmosphere, and network families&#x27; kernels.
+
+Room for later directions (nothing new built, nothing ruled out):
+
+- Derivatives: the solver takes the derivatives its equations need (of pressure, energy, opacity, the burning
+  rates, ... with respect to density, temperature, composition) from the physics families&#x27; outputs, never by
+  differentiating a family itself, so that a family may supply them its own way (analytic, tabulated, or
+  automatic differentiation).
+- Diagnostics: `residuals(state)` reports the equations&#x27; residuals per shell, and a SolveResult may carry them.
+- Failure: a failed solve returns SolveResult(converged=False, ...) and leaves the retry to the Model (from
+  `start`, with a shorter step; off by default, as YREC stops).
+- Settings (iteration counts, tolerances, damping) belong to the solver&#x27;s own configuration, not to the
+  signature of `__call__`.</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-Numerics'>Numerics</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L57"><span class="ln">57</span>class SolverBase(Family):</span>
+<span class="line" id="L58"><span class="ln">58</span>    &quot;&quot;&quot;The structure solver: the Henyey iteration (CRRECT&#x27;s levels 1-4), whose point loop (COEFFT) calls the eos,</span>
+<span class="line" id="L59"><span class="ln">59</span>    opacity, atmosphere, and network families&#x27; kernels.</span>
+<span class="line" id="L60"><span class="ln">60</span></span>
+<span class="line" id="L61"><span class="ln">61</span>    Room for later directions (nothing new built, nothing ruled out):</span>
+<span class="line" id="L62"><span class="ln">62</span></span>
+<span class="line" id="L63"><span class="ln">63</span>    - Derivatives: the solver takes the derivatives its equations need (of pressure, energy, opacity, the burning</span>
+<span class="line" id="L64"><span class="ln">64</span>      rates, ... with respect to density, temperature, composition) from the physics families&#x27; outputs, never by</span>
+<span class="line" id="L65"><span class="ln">65</span>      differentiating a family itself, so that a family may supply them its own way (analytic, tabulated, or</span>
+<span class="line" id="L66"><span class="ln">66</span>      automatic differentiation).</span>
+<span class="line" id="L67"><span class="ln">67</span>    - Diagnostics: `residuals(state)` reports the equations&#x27; residuals per shell, and a SolveResult may carry them.</span>
+<span class="line" id="L68"><span class="ln">68</span>    - Failure: a failed solve returns SolveResult(converged=False, ...) and leaves the retry to the Model (from</span>
+<span class="line" id="L69"><span class="ln">69</span>      `start`, with a shorter step; off by default, as YREC stops).</span>
+<span class="line" id="L70"><span class="ln">70</span>    - Settings (iteration counts, tolerances, damping) belong to the solver&#x27;s own configuration, not to the</span>
+<span class="line" id="L71"><span class="ln">71</span>      signature of `__call__`.</span>
+<span class="line" id="L72"><span class="ln">72</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L73"><span class="ln">73</span></span>
+<span class="line" id="L74"><span class="ln">74</span>    NAME = &#x27;solver&#x27;</span>
+<span class="line" id="L75"><span class="ln">75</span>    ROUTINES = (&#x27;crrect&#x27;, &#x27;coefft&#x27;, &#x27;hsolve&#x27;, &#x27;reduce&#x27;, &#x27;simeqc&#x27;)</span>
+<span class="line" id="L76"><span class="ln">76</span></span>
+<span class="line" id="L77"><span class="ln">77</span>    def __call__(self, state: State, start: State | None, physics: Physics | None, timestep: float) -&gt; SolveResult:</span>
+<span class="line" id="L78"><span class="ln">78</span>        &quot;&quot;&quot;Solve the structure at fixed composition over one step, in place.</span>
+<span class="line" id="L79"><span class="ln">79</span></span>
+<span class="line" id="L80"><span class="ln">80</span>        Parameters</span>
+<span class="line" id="L81"><span class="ln">81</span>        ----------</span>
+<span class="line" id="L82"><span class="ln">82</span>        state : State</span>
+<span class="line" id="L83"><span class="ln">83</span>            log_pressure, log_temperature, log_radius, luminosity, ... changed in place; state.timestep is set to</span>
+<span class="line" id="L84"><span class="ln">84</span>            `timestep` (YREC&#x27;s DELTS, negative for a step that does not age the star) and state.diverged to whether</span>
+<span class="line" id="L85"><span class="ln">85</span>            the iteration failed.</span>
+<span class="line" id="L86"><span class="ln">86</span>        start : State or None</span>
+<span class="line" id="L87"><span class="ln">87</span>            The start of the step (levels 3 and 4 restart burning and mixing from YREC&#x27;s start-of-step copies,</span>
+<span class="line" id="L88"><span class="ln">88</span>            which State holds as its &#x27;old&#x27; fields; the default does not read `start`).</span>
+<span class="line" id="L89"><span class="ln">89</span>        physics : Physics or None</span>
+<span class="line" id="L90"><span class="ln">90</span>            The families the solver&#x27;s stage calls between iterations (convection&#x27;s mixing of the zones, rotation);</span>
+<span class="line" id="L91"><span class="ln">91</span>            None: YREC&#x27;s.</span>
+<span class="line" id="L92"><span class="ln">92</span>        timestep : float</span>
+<span class="line" id="L93"><span class="ln">93</span>            s; negative when the star is not aged (YREC: DELTS = -ABS(DELTS), a rescaling step).</span>
+<span class="line" id="L94"><span class="ln">94</span></span>
+<span class="line" id="L95"><span class="ln">95</span>        Returns</span>
+<span class="line" id="L96"><span class="ln">96</span>        -------</span>
+<span class="line" id="L97"><span class="ln">97</span>        SolveResult</span>
+<span class="line" id="L98"><span class="ln">98</span></span>
+<span class="line" id="L99"><span class="ln">99</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L100"><span class="ln">100</span>        return super().__call__(state, start, physics, timestep)</span>
+<span class="line" id="L101"><span class="ln">101</span></span>
+<span class="line" id="L102"><span class="ln">102</span>    def residuals(self, state: State) -&gt; np.ndarray:</span>
+<span class="line" id="L103"><span class="ln">103</span>        &quot;&quot;&quot;The structure equations&#x27; residuals per shell on `state`, for diagnostics: shape (n_equations + 1,</span>
+<span class="line" id="L104"><span class="ln">104</span>        n_shells + 1), index 0 unused. Not every solver provides them (NotImplementedError).&quot;&quot;&quot;</span>
+<span class="line" id="L105"><span class="ln">105</span></span>
+<span class="line" id="L106"><span class="ln">106</span>        raise NotImplementedError(f&quot;{type(self).__name__}.residuals: not provided&quot;)</span></pre></details>
+</section>
+<section class='def' id='def-SolverBase.__call__'><h3><span class='kind'>method</span>SolverBase.__call__</h3>
+<p class='muted'>lines 77–100</p>
+<pre>def __call__(self, state: State, start: State | None, physics: Physics | None, timestep: float) -&gt; SolveResult:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Solve the structure at fixed composition over one step, in place.
+
+Parameters
+----------
+state : State
+    log_pressure, log_temperature, log_radius, luminosity, ... changed in place; state.timestep is set to
+    `timestep` (YREC&#x27;s DELTS, negative for a step that does not age the star) and state.diverged to whether
+    the iteration failed.
+start : State or None
+    The start of the step (levels 3 and 4 restart burning and mixing from YREC&#x27;s start-of-step copies,
+    which State holds as its &#x27;old&#x27; fields; the default does not read `start`).
+physics : Physics or None
+    The families the solver&#x27;s stage calls between iterations (convection&#x27;s mixing of the zones, rotation);
+    None: YREC&#x27;s.
+timestep : float
+    s; negative when the star is not aged (YREC: DELTS = -ABS(DELTS), a rescaling step).
+
+Returns
+-------
+SolveResult</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L77"><span class="ln">77</span>    def __call__(self, state: State, start: State | None, physics: Physics | None, timestep: float) -&gt; SolveResult:</span>
+<span class="line" id="L78"><span class="ln">78</span>        &quot;&quot;&quot;Solve the structure at fixed composition over one step, in place.</span>
+<span class="line" id="L79"><span class="ln">79</span></span>
+<span class="line" id="L80"><span class="ln">80</span>        Parameters</span>
+<span class="line" id="L81"><span class="ln">81</span>        ----------</span>
+<span class="line" id="L82"><span class="ln">82</span>        state : State</span>
+<span class="line" id="L83"><span class="ln">83</span>            log_pressure, log_temperature, log_radius, luminosity, ... changed in place; state.timestep is set to</span>
+<span class="line" id="L84"><span class="ln">84</span>            `timestep` (YREC&#x27;s DELTS, negative for a step that does not age the star) and state.diverged to whether</span>
+<span class="line" id="L85"><span class="ln">85</span>            the iteration failed.</span>
+<span class="line" id="L86"><span class="ln">86</span>        start : State or None</span>
+<span class="line" id="L87"><span class="ln">87</span>            The start of the step (levels 3 and 4 restart burning and mixing from YREC&#x27;s start-of-step copies,</span>
+<span class="line" id="L88"><span class="ln">88</span>            which State holds as its &#x27;old&#x27; fields; the default does not read `start`).</span>
+<span class="line" id="L89"><span class="ln">89</span>        physics : Physics or None</span>
+<span class="line" id="L90"><span class="ln">90</span>            The families the solver&#x27;s stage calls between iterations (convection&#x27;s mixing of the zones, rotation);</span>
+<span class="line" id="L91"><span class="ln">91</span>            None: YREC&#x27;s.</span>
+<span class="line" id="L92"><span class="ln">92</span>        timestep : float</span>
+<span class="line" id="L93"><span class="ln">93</span>            s; negative when the star is not aged (YREC: DELTS = -ABS(DELTS), a rescaling step).</span>
+<span class="line" id="L94"><span class="ln">94</span></span>
+<span class="line" id="L95"><span class="ln">95</span>        Returns</span>
+<span class="line" id="L96"><span class="ln">96</span>        -------</span>
+<span class="line" id="L97"><span class="ln">97</span>        SolveResult</span>
+<span class="line" id="L98"><span class="ln">98</span></span>
+<span class="line" id="L99"><span class="ln">99</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L100"><span class="ln">100</span>        return super().__call__(state, start, physics, timestep)</span></pre></details>
+</section>
+<section class='def' id='def-SolverBase.residuals'><h3><span class='kind'>method</span>SolverBase.residuals</h3>
+<p class='muted'>lines 102–106</p>
+<pre>def residuals(self, state: State) -&gt; np.ndarray:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The structure equations&#x27; residuals per shell on `state`, for diagnostics: shape (n_equations + 1,
+n_shells + 1), index 0 unused. Not every solver provides them (NotImplementedError).</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>NotImplementedError</code>, <code>type</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L102"><span class="ln">102</span>    def residuals(self, state: State) -&gt; np.ndarray:</span>
+<span class="line" id="L103"><span class="ln">103</span>        &quot;&quot;&quot;The structure equations&#x27; residuals per shell on `state`, for diagnostics: shape (n_equations + 1,</span>
+<span class="line" id="L104"><span class="ln">104</span>        n_shells + 1), index 0 unused. Not every solver provides them (NotImplementedError).&quot;&quot;&quot;</span>
+<span class="line" id="L105"><span class="ln">105</span></span>
+<span class="line" id="L106"><span class="ln">106</span>        raise NotImplementedError(f&quot;{type(self).__name__}.residuals: not provided&quot;)</span></pre></details>
+</section>
+<section class='def' id='def-TimestepBase'><h3><span id="L107"></span><span id="L108"></span><span class='kind'>class</span>TimestepBase</h3>
+<p class='muted'>lines 109–150</p>
+<pre>class TimestepBase(Family):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Choosing the next step&#x27;s length. Its controls (YREC&#x27;s ATIME limits, or any other) are the family&#x27;s own
+configuration, not arguments: `__call__` sees only the star now and at the start of the step.</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-Numerics'>Numerics</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L109"><span class="ln">109</span>class TimestepBase(Family):</span>
+<span class="line" id="L110"><span class="ln">110</span>    &quot;&quot;&quot;Choosing the next step&#x27;s length. Its controls (YREC&#x27;s ATIME limits, or any other) are the family&#x27;s own</span>
+<span class="line" id="L111"><span class="ln">111</span>    configuration, not arguments: `__call__` sees only the star now and at the start of the step.&quot;&quot;&quot;</span>
+<span class="line" id="L112"><span class="ln">112</span></span>
+<span class="line" id="L113"><span class="ln">113</span>    NAME = &#x27;timestep&#x27;</span>
+<span class="line" id="L114"><span class="ln">114</span>    ROUTINES = (&#x27;htimer&#x27;, &#x27;ytime&#x27;, &#x27;xtime&#x27;)</span>
+<span class="line" id="L115"><span class="ln">115</span></span>
+<span class="line" id="L116"><span class="ln">116</span>    def __call__(self, state: State, start: State | None) -&gt; float:</span>
+<span class="line" id="L117"><span class="ln">117</span>        &quot;&quot;&quot;The next time step.</span>
+<span class="line" id="L118"><span class="ln">118</span></span>
+<span class="line" id="L119"><span class="ln">119</span>        Parameters</span>
+<span class="line" id="L120"><span class="ln">120</span>        ----------</span>
+<span class="line" id="L121"><span class="ln">121</span>        state, start : State</span>
+<span class="line" id="L122"><span class="ln">122</span>            The star now and at the start of the step (the default reads YREC&#x27;s start-of-step copies in State,</span>
+<span class="line" id="L123"><span class="ln">123</span>            not `start`).</span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span>        Returns</span>
+<span class="line" id="L126"><span class="ln">126</span>        -------</span>
+<span class="line" id="L127"><span class="ln">127</span>        float</span>
+<span class="line" id="L128"><span class="ln">128</span>            The next step, s (YREC&#x27;s DELTS); the State&#x27;s timestep fields are set in place.</span>
+<span class="line" id="L129"><span class="ln">129</span></span>
+<span class="line" id="L130"><span class="ln">130</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L131"><span class="ln">131</span>        return super().__call__(state, start)</span>
+<span class="line" id="L132"><span class="ln">132</span></span>
+<span class="line" id="L133"><span class="ln">133</span>    def ages(self, state: State) -&gt; bool:</span>
+<span class="line" id="L134"><span class="ln">134</span>        &quot;&quot;&quot;Whether this step ages the star, read at the step&#x27;s start; False for a step at zero time (a rescaled</span>
+<span class="line" id="L135"><span class="ln">135</span>        model relaxed), which the solver then takes with a negative time step (YREC&#x27;s convention). Default True.&quot;&quot;&quot;</span>
+<span class="line" id="L136"><span class="ln">136</span></span>
+<span class="line" id="L137"><span class="ln">137</span>        return True</span>
+<span class="line" id="L138"><span class="ln">138</span></span>
+<span class="line" id="L139"><span class="ln">139</span>    def advance_age(self, state: State) -&gt; None:</span>
+<span class="line" id="L140"><span class="ln">140</span>        &quot;&quot;&quot;The age advanced by the step (after the composition stage; YREC&#x27;s DDAGE, DAGE). Default: the</span>
+<span class="line" id="L141"><span class="ln">141</span>        step in years (state.timestep / 3.1558e7 s, YREC&#x27;s CSECYR) added to the age in Gyr.&quot;&quot;&quot;</span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span>        state.step_years = state.timestep / 3.1558e7</span>
+<span class="line" id="L144"><span class="ln">144</span>        state.age = state.age + 1.0e-9 * state.step_years</span>
+<span class="line" id="L145"><span class="ln">145</span></span>
+<span class="line" id="L146"><span class="ln">146</span>    def counts_model(self, state: State) -&gt; bool:</span>
+<span class="line" id="L147"><span class="ln">147</span>        &quot;&quot;&quot;Whether this step adds one to the model number (YREC: not on a pure rescaling kind card).</span>
+<span class="line" id="L148"><span class="ln">148</span>        Default True.&quot;&quot;&quot;</span>
+<span class="line" id="L149"><span class="ln">149</span></span>
+<span class="line" id="L150"><span class="ln">150</span>        return True</span></pre></details>
+</section>
+<section class='def' id='def-TimestepBase.__call__'><h3><span class='kind'>method</span>TimestepBase.__call__</h3>
+<p class='muted'>lines 116–131</p>
+<pre>def __call__(self, state: State, start: State | None) -&gt; float:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The next time step.
+
+Parameters
+----------
+state, start : State
+    The star now and at the start of the step (the default reads YREC&#x27;s start-of-step copies in State,
+    not `start`).
+
+Returns
+-------
+float
+    The next step, s (YREC&#x27;s DELTS); the State&#x27;s timestep fields are set in place.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L116"><span class="ln">116</span>    def __call__(self, state: State, start: State | None) -&gt; float:</span>
+<span class="line" id="L117"><span class="ln">117</span>        &quot;&quot;&quot;The next time step.</span>
+<span class="line" id="L118"><span class="ln">118</span></span>
+<span class="line" id="L119"><span class="ln">119</span>        Parameters</span>
+<span class="line" id="L120"><span class="ln">120</span>        ----------</span>
+<span class="line" id="L121"><span class="ln">121</span>        state, start : State</span>
+<span class="line" id="L122"><span class="ln">122</span>            The star now and at the start of the step (the default reads YREC&#x27;s start-of-step copies in State,</span>
+<span class="line" id="L123"><span class="ln">123</span>            not `start`).</span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span>        Returns</span>
+<span class="line" id="L126"><span class="ln">126</span>        -------</span>
+<span class="line" id="L127"><span class="ln">127</span>        float</span>
+<span class="line" id="L128"><span class="ln">128</span>            The next step, s (YREC&#x27;s DELTS); the State&#x27;s timestep fields are set in place.</span>
+<span class="line" id="L129"><span class="ln">129</span></span>
+<span class="line" id="L130"><span class="ln">130</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L131"><span class="ln">131</span>        return super().__call__(state, start)</span></pre></details>
+</section>
+<section class='def' id='def-TimestepBase.ages'><h3><span class='kind'>method</span>TimestepBase.ages</h3>
+<p class='muted'>lines 133–137</p>
+<pre>def ages(self, state: State) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether this step ages the star, read at the step&#x27;s start; False for a step at zero time (a rescaled
+model relaxed), which the solver then takes with a negative time step (YREC&#x27;s convention). Default True.</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L133"><span class="ln">133</span>    def ages(self, state: State) -&gt; bool:</span>
+<span class="line" id="L134"><span class="ln">134</span>        &quot;&quot;&quot;Whether this step ages the star, read at the step&#x27;s start; False for a step at zero time (a rescaled</span>
+<span class="line" id="L135"><span class="ln">135</span>        model relaxed), which the solver then takes with a negative time step (YREC&#x27;s convention). Default True.&quot;&quot;&quot;</span>
+<span class="line" id="L136"><span class="ln">136</span></span>
+<span class="line" id="L137"><span class="ln">137</span>        return True</span></pre></details>
+</section>
+<section class='def' id='def-TimestepBase.advance_age'><h3><span class='kind'>method</span>TimestepBase.advance_age</h3>
+<p class='muted'>lines 139–144</p>
+<pre>def advance_age(self, state: State) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The age advanced by the step (after the composition stage; YREC&#x27;s DDAGE, DAGE). Default: the
+step in years (state.timestep / 3.1558e7 s, YREC&#x27;s CSECYR) added to the age in Gyr.</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L139"><span class="ln">139</span>    def advance_age(self, state: State) -&gt; None:</span>
+<span class="line" id="L140"><span class="ln">140</span>        &quot;&quot;&quot;The age advanced by the step (after the composition stage; YREC&#x27;s DDAGE, DAGE). Default: the</span>
+<span class="line" id="L141"><span class="ln">141</span>        step in years (state.timestep / 3.1558e7 s, YREC&#x27;s CSECYR) added to the age in Gyr.&quot;&quot;&quot;</span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span>        state.step_years = state.timestep / 3.1558e7</span>
+<span class="line" id="L144"><span class="ln">144</span>        state.age = state.age + 1.0e-9 * state.step_years</span></pre></details>
+</section>
+<section class='def' id='def-TimestepBase.counts_model'><h3><span class='kind'>method</span>TimestepBase.counts_model</h3>
+<p class='muted'>lines 146–150</p>
+<pre>def counts_model(self, state: State) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether this step adds one to the model number (YREC: not on a pure rescaling kind card).
+Default True.</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L146"><span class="ln">146</span>    def counts_model(self, state: State) -&gt; bool:</span>
+<span class="line" id="L147"><span class="ln">147</span>        &quot;&quot;&quot;Whether this step adds one to the model number (YREC: not on a pure rescaling kind card).</span>
+<span class="line" id="L148"><span class="ln">148</span>        Default True.&quot;&quot;&quot;</span>
+<span class="line" id="L149"><span class="ln">149</span></span>
+<span class="line" id="L150"><span class="ln">150</span>        return True</span></pre></details>
+</section>
+<section class='def' id='def-RezonerBase'><h3><span id="L151"></span><span id="L152"></span><span class='kind'>class</span>RezonerBase</h3>
+<p class='muted'>lines 153–184</p>
+<pre>class RezonerBase(Family):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Placing the shells, and the shells&#x27; bookkeeping: the edges of the convective core, the surface convection
+zone and the hydrogen shell, which the rezoning and the time step read, and the fitting point. Its controls
+(YREC&#x27;s HPTTOL, fine zoning, ...) are the family&#x27;s own configuration, not arguments.</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-Numerics'>Numerics</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L153"><span class="ln">153</span>class RezonerBase(Family):</span>
+<span class="line" id="L154"><span class="ln">154</span>    &quot;&quot;&quot;Placing the shells, and the shells&#x27; bookkeeping: the edges of the convective core, the surface convection</span>
+<span class="line" id="L155"><span class="ln">155</span>    zone and the hydrogen shell, which the rezoning and the time step read, and the fitting point. Its controls</span>
+<span class="line" id="L156"><span class="ln">156</span>    (YREC&#x27;s HPTTOL, fine zoning, ...) are the family&#x27;s own configuration, not arguments.&quot;&quot;&quot;</span>
+<span class="line" id="L157"><span class="ln">157</span></span>
+<span class="line" id="L158"><span class="ln">158</span>    NAME = &#x27;rezoner&#x27;</span>
+<span class="line" id="L159"><span class="ln">159</span>    ROUTINES = (&#x27;hpoint&#x27;, &#x27;findsh&#x27;, &#x27;getnewenv&#x27;)</span>
+<span class="line" id="L160"><span class="ln">160</span></span>
+<span class="line" id="L161"><span class="ln">161</span>    def __call__(self, state: State) -&gt; None:</span>
+<span class="line" id="L162"><span class="ln">162</span>        &quot;&quot;&quot;Rezone the star in place: n_shells, the arrays, and YREC&#x27;s start-of-step copies on the new shells.</span>
+<span class="line" id="L163"><span class="ln">163</span></span>
+<span class="line" id="L164"><span class="ln">164</span>        Parameters</span>
+<span class="line" id="L165"><span class="ln">165</span>        ----------</span>
+<span class="line" id="L166"><span class="ln">166</span>        state : State</span>
+<span class="line" id="L167"><span class="ln">167</span></span>
+<span class="line" id="L168"><span class="ln">168</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L169"><span class="ln">169</span>        return super().__call__(state)</span>
+<span class="line" id="L170"><span class="ln">170</span></span>
+<span class="line" id="L171"><span class="ln">171</span>    def locate_zones(self, state: State) -&gt; None:</span>
+<span class="line" id="L172"><span class="ln">172</span>        &quot;&quot;&quot;The edges of the convective core, the surface convection zone, and the hydrogen shell (core_shell,</span>
+<span class="line" id="L173"><span class="ln">173</span>        envelope_base_shell, shell_begin, shell_middle, shell_end, burning_shell), in place.&quot;&quot;&quot;</span>
+<span class="line" id="L174"><span class="ln">174</span></span>
+<span class="line" id="L175"><span class="ln">175</span>        raise NotImplementedError(f&quot;{type(self).__name__}.locate_zones: to wrap pyrec findsh (main.f 1013-1014)&quot;)</span>
+<span class="line" id="L176"><span class="ln">176</span></span>
+<span class="line" id="L177"><span class="ln">177</span>    def restore_fitting_point(self, state: State) -&gt; None:</span>
+<span class="line" id="L178"><span class="ln">178</span>        &quot;&quot;&quot;Restore the earlier fitting point after accretion (state.new_fitting_point), in place. Nothing to do</span>
+<span class="line" id="L179"><span class="ln">179</span>        when the fitting point did not move, so a rezoner without an envelope fit need not provide it.&quot;&quot;&quot;</span>
+<span class="line" id="L180"><span class="ln">180</span></span>
+<span class="line" id="L181"><span class="ln">181</span>        if not state.new_fitting_point:</span>
+<span class="line" id="L182"><span class="ln">182</span>            return</span>
+<span class="line" id="L183"><span class="ln">183</span>        raise NotImplementedError(f&quot;{type(self).__name__}.restore_fitting_point: to wrap pyrec getnewenv, fpft &quot;</span>
+<span class="line" id="L184"><span class="ln">184</span>                                  &#x27;(main.f 1039-1047)&#x27;)</span></pre></details>
+</section>
+<section class='def' id='def-RezonerBase.__call__'><h3><span class='kind'>method</span>RezonerBase.__call__</h3>
+<p class='muted'>lines 161–169</p>
+<pre>def __call__(self, state: State) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Rezone the star in place: n_shells, the arrays, and YREC&#x27;s start-of-step copies on the new shells.
+
+Parameters
+----------
+state : State</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L161"><span class="ln">161</span>    def __call__(self, state: State) -&gt; None:</span>
+<span class="line" id="L162"><span class="ln">162</span>        &quot;&quot;&quot;Rezone the star in place: n_shells, the arrays, and YREC&#x27;s start-of-step copies on the new shells.</span>
+<span class="line" id="L163"><span class="ln">163</span></span>
+<span class="line" id="L164"><span class="ln">164</span>        Parameters</span>
+<span class="line" id="L165"><span class="ln">165</span>        ----------</span>
+<span class="line" id="L166"><span class="ln">166</span>        state : State</span>
+<span class="line" id="L167"><span class="ln">167</span></span>
+<span class="line" id="L168"><span class="ln">168</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L169"><span class="ln">169</span>        return super().__call__(state)</span></pre></details>
+</section>
+<section class='def' id='def-RezonerBase.locate_zones'><h3><span class='kind'>method</span>RezonerBase.locate_zones</h3>
+<p class='muted'>lines 171–175</p>
+<pre>def locate_zones(self, state: State) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The edges of the convective core, the surface convection zone, and the hydrogen shell (core_shell,
+envelope_base_shell, shell_begin, shell_middle, shell_end, burning_shell), in place.</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>NotImplementedError</code>, <code>type</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L171"><span class="ln">171</span>    def locate_zones(self, state: State) -&gt; None:</span>
+<span class="line" id="L172"><span class="ln">172</span>        &quot;&quot;&quot;The edges of the convective core, the surface convection zone, and the hydrogen shell (core_shell,</span>
+<span class="line" id="L173"><span class="ln">173</span>        envelope_base_shell, shell_begin, shell_middle, shell_end, burning_shell), in place.&quot;&quot;&quot;</span>
+<span class="line" id="L174"><span class="ln">174</span></span>
+<span class="line" id="L175"><span class="ln">175</span>        raise NotImplementedError(f&quot;{type(self).__name__}.locate_zones: to wrap pyrec findsh (main.f 1013-1014)&quot;)</span></pre></details>
+</section>
+<section class='def' id='def-RezonerBase.restore_fitting_point'><h3><span class='kind'>method</span>RezonerBase.restore_fitting_point</h3>
+<p class='muted'>lines 177–184</p>
+<pre>def restore_fitting_point(self, state: State) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Restore the earlier fitting point after accretion (state.new_fitting_point), in place. Nothing to do
+when the fitting point did not move, so a rezoner without an envelope fit need not provide it.</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>NotImplementedError</code>, <code>type</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L177"><span class="ln">177</span>    def restore_fitting_point(self, state: State) -&gt; None:</span>
+<span class="line" id="L178"><span class="ln">178</span>        &quot;&quot;&quot;Restore the earlier fitting point after accretion (state.new_fitting_point), in place. Nothing to do</span>
+<span class="line" id="L179"><span class="ln">179</span>        when the fitting point did not move, so a rezoner without an envelope fit need not provide it.&quot;&quot;&quot;</span>
+<span class="line" id="L180"><span class="ln">180</span></span>
+<span class="line" id="L181"><span class="ln">181</span>        if not state.new_fitting_point:</span>
+<span class="line" id="L182"><span class="ln">182</span>            return</span>
+<span class="line" id="L183"><span class="ln">183</span>        raise NotImplementedError(f&quot;{type(self).__name__}.restore_fitting_point: to wrap pyrec getnewenv, fpft &quot;</span>
+<span class="line" id="L184"><span class="ln">184</span>                                  &#x27;(main.f 1039-1047)&#x27;)</span></pre></details>
+</section>
+<section class='def' id='def-Numerics'><h3><span id="L185"></span><span id="L186"></span><span id="L187"></span><span class='kind'>class</span>Numerics</h3>
+<p class='muted'>lines 188–215</p>
+<pre>class Numerics:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The three numerical families.
+
+Attributes
+----------
+solver : SolverBase
+timestep : TimestepBase
+rezoner : RezonerBase</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/model.py.html#def-Model.__init__'>Model.__init__</a> <span class='muted'>(new/model.py)</span></li>
+</ul>
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='#def-RezonerBase'>RezonerBase</a></li>
+<li><a href='#def-SolverBase'>SolverBase</a></li>
+<li><a href='#def-TimestepBase'>TimestepBase</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>dataclasses.field</code> ×3</p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L188"><span class="ln">188</span>class Numerics:</span>
+<span class="line" id="L189"><span class="ln">189</span>    &quot;&quot;&quot;The three numerical families.</span>
+<span class="line" id="L190"><span class="ln">190</span></span>
+<span class="line" id="L191"><span class="ln">191</span>    Attributes</span>
+<span class="line" id="L192"><span class="ln">192</span>    ----------</span>
+<span class="line" id="L193"><span class="ln">193</span>    solver : SolverBase</span>
+<span class="line" id="L194"><span class="ln">194</span>    timestep : TimestepBase</span>
+<span class="line" id="L195"><span class="ln">195</span>    rezoner : RezonerBase</span>
+<span class="line" id="L196"><span class="ln">196</span></span>
+<span class="line" id="L197"><span class="ln">197</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L198"><span class="ln">198</span></span>
+<span class="line" id="L199"><span class="ln">199</span>    solver: SolverBase = field(default_factory=SolverBase)</span>
+<span class="line" id="L200"><span class="ln">200</span>    timestep: TimestepBase = field(default_factory=TimestepBase)</span>
+<span class="line" id="L201"><span class="ln">201</span>    rezoner: RezonerBase = field(default_factory=RezonerBase)</span>
+<span class="line" id="L202"><span class="ln">202</span></span>
+<span class="line" id="L203"><span class="ln">203</span>    @classmethod</span>
+<span class="line" id="L204"><span class="ln">204</span>    def yrec(cls) -&gt; Numerics:</span>
+<span class="line" id="L205"><span class="ln">205</span>        &quot;&quot;&quot;YREC&#x27;s numerics: the defaults Solver, Timestep, Rezoner (they import pyrec).&quot;&quot;&quot;</span>
+<span class="line" id="L206"><span class="ln">206</span></span>
+<span class="line" id="L207"><span class="ln">207</span>        from pyrec_oop.rezoner.default import Rezoner</span>
+<span class="line" id="L208"><span class="ln">208</span>        from pyrec_oop.solver.default import Solver</span>
+<span class="line" id="L209"><span class="ln">209</span>        from pyrec_oop.timestep.default import Timestep</span>
+<span class="line" id="L210"><span class="ln">210</span>        return cls(solver=Solver(), timestep=Timestep(), rezoner=Rezoner())</span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span>    def families(self) -&gt; dict[str, Family]:</span>
+<span class="line" id="L213"><span class="ln">213</span>        &quot;&quot;&quot;The families by name.&quot;&quot;&quot;</span>
+<span class="line" id="L214"><span class="ln">214</span></span>
+<span class="line" id="L215"><span class="ln">215</span>        return dict(vars(self))</span></pre></details>
+</section>
+<section class='def' id='def-Numerics.yrec'><h3><span class='kind'>method</span>Numerics.yrec</h3>
+<p class='muted'>lines 204–210</p>
+<pre>def yrec(cls) -&gt; Numerics:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>YREC&#x27;s numerics: the defaults Solver, Timestep, Rezoner (they import pyrec).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/driver.py.html#def-YRECDriver.__init__'>YRECDriver.__init__</a> <span class='muted'>(new/driver.py)</span></li>
+<li><a href='../../yrec-map/new/families.py.html#def-stage'>stage</a> <span class='muted'>(new/families.py)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>cls</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L204"><span class="ln">204</span>    def yrec(cls) -&gt; Numerics:</span>
+<span class="line" id="L205"><span class="ln">205</span>        &quot;&quot;&quot;YREC&#x27;s numerics: the defaults Solver, Timestep, Rezoner (they import pyrec).&quot;&quot;&quot;</span>
+<span class="line" id="L206"><span class="ln">206</span></span>
+<span class="line" id="L207"><span class="ln">207</span>        from pyrec_oop.rezoner.default import Rezoner</span>
+<span class="line" id="L208"><span class="ln">208</span>        from pyrec_oop.solver.default import Solver</span>
+<span class="line" id="L209"><span class="ln">209</span>        from pyrec_oop.timestep.default import Timestep</span>
+<span class="line" id="L210"><span class="ln">210</span>        return cls(solver=<a href="../../yrec-map/new/solver/default.py.html#def-Solver" title="Solver in new/solver/default.py">Solver</a>(), timestep=<a href="../../yrec-map/new/timestep/default.py.html#def-Timestep" title="Timestep in new/timestep/default.py">Timestep</a>(), rezoner=<a href="../../yrec-map/new/rezoner/default.py.html#def-Rezoner" title="Rezoner in new/rezoner/default.py">Rezoner</a>())</span></pre></details>
+</section>
+<section class='def' id='def-Numerics.families'><h3><span class='kind'>method</span>Numerics.families</h3>
+<p class='muted'>lines 212–215</p>
+<pre>def families(self) -&gt; dict[str, Family]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The families by name.</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>dict</code>, <code>vars</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L212"><span class="ln">212</span>    def families(self) -&gt; dict[str, Family]:</span>
+<span class="line" id="L213"><span class="ln">213</span>        &quot;&quot;&quot;The families by name.&quot;&quot;&quot;</span>
+<span class="line" id="L214"><span class="ln">214</span></span>
+<span class="line" id="L215"><span class="ln">215</span>        return dict(vars(self))</span></pre></details>
+</section>
+</main></body></html>

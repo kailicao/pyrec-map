@@ -72,8 +72,8 @@ Every whole run of the 1 M☉ ZAMS case with the opacity family's kernel bound i
 The opacity's static method and what it calls, from [the generated tree](tree.md) (shortened):
 
 ```text
-[C] pyrec_oop/opacity.py:Opacity (the family's default class: its compiled static methods)
-`-- [C] pyrec_oop/opacity.Opacity.point (inline, no-NRT) <opacity>
+[C] pyrec_oop/opacity/default.py:Opacity (the family's default class: its compiled static methods)
+`-- [C] pyrec_oop/opacity/default.Opacity.point (inline, no-NRT) <opacity>
     `-- [C] getopac._getopac_nb (no-NRT) <opacity>
         |-- [C] condopacpint._condopacpint_nb (no-NRT) <opacity>
         |   |-- [C] condopacp._condopacp_nb (no-NRT) <opacity>

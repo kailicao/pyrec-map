@@ -2,7 +2,7 @@
 <header class='top'><img class='logo' src='../logo.svg' alt=''><a href='../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ tridiag_gs.f</span><a class='gl-link' href='../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#purpose'>Purpose</a></li><li><a href='#how-it-fits'>How it fits</a></li><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-TRIDIAG_GS'>TRIDIAG_GS</a></li></ol></li><li><a href='#change-log'>Change log</a></li></ol></nav><main class='textcol'>
 <h1>tridiag_gs.f</h1>
 <p class='muted'>31 lines · 1 definitions · <a href='https://github.com/yreclab/yrec/blob/7be4133/src/tridiag_gs.f'>on GitHub (7be4133)</a></p>
-<p><strong>Python version</strong>: <code>tridiag_gs.py</code>, 36 lines, on the right (switch to Python above the code).</p>
+<p><strong>Python version</strong>: <code>tridiag_gs.py</code>, 63 lines, on the right (switch to Python above the code).</p>
 <details class='vars' id='terms'><summary>Variables on this page (1)</summary><p><a href='../glossary.html#var-json' data-def='the maximum number of shells in a model, 5000 (a &lt;code&gt;PARAMETER&lt;/code&gt;, used by 144 files).'><code>json</code></a></p></details><h2 id='purpose'>Purpose</h2>
 <div class='notes'><p><code>TRIDIAG_GS</code> solves a tridiagonal system $a_j x_{j-1} + b_j x_j + c_j x_{j+1} = e&#x27;_j$, $j = 1, \dots, n$ (the Thomas algorithm), with the matrix and right-hand side as arguments. A zero pivot stops the run, with the message "#TRIDIA:SINGULAR MATRIX."</p></div>
 <h2 id='how-it-fits'>How it fits</h2>
@@ -55,41 +55,68 @@
 <span class="line" id="L29"><span class="ln">29</span></span>
 <span class="line" id="L30"><span class="ln">30</span><span class='lt'>      </span><span class='lr'>      </span><span class='hk'>RETURN</span></span>
 <span class="line" id="L31"><span class="ln">31</span><span class='lt'>      </span><span class='lr'>      </span><span class='hk'>END</span></span></pre></div><div class='pane p'><pre class='src'><span class="line" id="P1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;Python version of tridiag_gs.f (YREC 7be4133): the general tridiagonal</span></span>
-<span class="line" id="P2"><span class="ln">2</span><span class='hs'>solver (Thomas algorithm), used by gravitational settling and the Li run.&quot;&quot;&quot;</span></span>
+<span class="line" id="P2"><span class="ln">2</span><span class='hs'>solver (Thomas algorithm), used by gravitational settling and the Li run.</span></span>
 <span class="line" id="P3"><span class="ln">3</span></span>
-<span class="line" id="P4"><span class="ln">4</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
-<span class="line" id="P5"><span class="ln">5</span></span>
-<span class="line" id="P6"><span class="ln">6</span><span class='hk'>from</span> pyrec <span class='hk'>import</span> dimensions_mod</span>
-<span class="line" id="P7"><span class="ln">7</span></span>
-<span class="line" id="P8"><span class="ln">8</span><span class='hc'># The Fortran&#x27;s local work array (SAVE; every element read is set first).</span></span>
-<span class="line" id="P9"><span class="ln">9</span>gama = np.zeros(dimensions_mod.json + <span class='hn'>1</span>)</span>
+<span class="line" id="P4"><span class="ln">4</span><span class='hs'>Functions</span></span>
+<span class="line" id="P5"><span class="ln">5</span><span class='hs'>---------</span></span>
+<span class="line" id="P6"><span class="ln">6</span><span class='hs'>tridiag_gs : The routine (TRIDIAG_GS): tridiag_gs_core on the SAVE&#x27;d work array.</span></span>
+<span class="line" id="P7"><span class="ln">7</span><span class='hs'>tridiag_gs_core : Its arithmetic, the work array an argument, returning 1 for the Fortran&#x27;s stop on a singular</span></span>
+<span class="line" id="P8"><span class="ln">8</span><span class='hs'>    matrix; with Numba, compiled from the same source as `_tridiag_gs_nb`, which microdiff_run&#x27;s kernel calls</span></span>
+<span class="line" id="P9"><span class="ln">9</span><span class='hs'>    (Nov 20, 2026).</span></span>
 <span class="line" id="P10"><span class="ln">10</span></span>
-<span class="line" id="P11"><span class="ln">11</span></span>
-<span class="line" id="P12"><span class="ln">12</span><span class='hk'>def</span> tridiag_gs(a: np.ndarray, b: np.ndarray, c: np.ndarray, ex_prime: np.ndarray, npt: <span class='hb'>int</span>, ex: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
-<span class="line" id="P13"><span class="ln">13</span>    <span class='hs'>&quot;&quot;&quot;Solve a_j x_{j-1} + b_j x_j + c_j x_{j+1} = ex_prime_j, j = 1..npt,</span></span>
-<span class="line" id="P14"><span class="ln">14</span><span class='hs'>    by forward elimination and back substitution, without pivoting.</span></span>
-<span class="line" id="P15"><span class="ln">15</span></span>
-<span class="line" id="P16"><span class="ln">16</span><span class='hs'>    Translates: tridiag_gs.f#TRIDIAG_GS (7be4133)</span></span>
+<span class="line" id="P11"><span class="ln">11</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="P12"><span class="ln">12</span></span>
+<span class="line" id="P13"><span class="ln">13</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
+<span class="line" id="P14"><span class="ln">14</span></span>
+<span class="line" id="P15"><span class="ln">15</span><span class='hk'>from</span> pyrec <span class='hk'>import</span> accel</span>
+<span class="line" id="P16"><span class="ln">16</span><span class='hk'>from</span> pyrec <span class='hk'>import</span> dimensions_mod</span>
 <span class="line" id="P17"><span class="ln">17</span></span>
-<span class="line" id="P18"><span class="ln">18</span><span class='hs'>    Arguments: the diagonals a, b, c and the right-hand side ex_prime</span></span>
-<span class="line" id="P19"><span class="ln">19</span><span class='hs'>    (arrays, index 0 unused); npt, the number of points; ex, the solution,</span></span>
-<span class="line" id="P20"><span class="ln">20</span><span class='hs'>    set in place. None is returned.</span></span>
+<span class="line" id="P18"><span class="ln">18</span><span class='hc'># The Fortran&#x27;s local work array (SAVE; every element read is set first).</span></span>
+<span class="line" id="P19"><span class="ln">19</span>gama = np.zeros(dimensions_mod.json + <span class='hn'>1</span>)</span>
+<span class="line" id="P20"><span class="ln">20</span></span>
 <span class="line" id="P21"><span class="ln">21</span></span>
-<span class="line" id="P22"><span class="ln">22</span><span class='hs'>    &quot;&quot;&quot;</span></span>
-<span class="line" id="P23"><span class="ln">23</span></span>
-<span class="line" id="P24"><span class="ln">24</span>    <span class='hc'># Forward elimination (<a class='fl' href='#L17-L24'>Fortran lines 17–24</a>).</span></span>
-<span class="line" id="P25"><span class="ln">25</span>    bet = b[<span class='hn'>1</span>]</span>
-<span class="line" id="P26"><span class="ln">26</span>    ex[<span class='hn'>1</span>] = ex_prime[<span class='hn'>1</span>] / bet</span>
-<span class="line" id="P27"><span class="ln">27</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>, npt + <span class='hn'>1</span>):          <span class='hc'># loop 1</span></span>
-<span class="line" id="P28"><span class="ln">28</span>        gama[j] = c[j - <span class='hn'>1</span>] / bet</span>
-<span class="line" id="P29"><span class="ln">29</span>        bet = b[j] - a[j] * gama[j]</span>
-<span class="line" id="P30"><span class="ln">30</span>        <span class='hk'>if</span> bet == <span class='hn'>0</span>:</span>
-<span class="line" id="P31"><span class="ln">31</span>            <span class='hk'>raise</span> SystemExit(<span class='hs'>&#x27;</span><span class='hs'>#TRIDIA:SINGULAR MATRIX</span><span class='hs'>&#x27;</span>)</span>
-<span class="line" id="P32"><span class="ln">32</span>        ex[j] = (ex_prime[j] - a[j] * ex[j - <span class='hn'>1</span>]) / bet</span>
+<span class="line" id="P22"><span class="ln">22</span><span class='hk'>def</span> tridiag_gs(a: np.ndarray, b: np.ndarray, c: np.ndarray, ex_prime: np.ndarray, npt: <span class='hb'>int</span>, ex: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="P23"><span class="ln">23</span>    <span class='hs'>&quot;&quot;&quot;Solve a_j x_{j-1} + b_j x_j + c_j x_{j+1} = ex_prime_j, j = 1..npt,</span></span>
+<span class="line" id="P24"><span class="ln">24</span><span class='hs'>    by forward elimination and back substitution, without pivoting.</span></span>
+<span class="line" id="P25"><span class="ln">25</span></span>
+<span class="line" id="P26"><span class="ln">26</span><span class='hs'>    Translates: tridiag_gs.f#TRIDIAG_GS (7be4133)</span></span>
+<span class="line" id="P27"><span class="ln">27</span></span>
+<span class="line" id="P28"><span class="ln">28</span><span class='hs'>    Arguments: the diagonals a, b, c and the right-hand side ex_prime</span></span>
+<span class="line" id="P29"><span class="ln">29</span><span class='hs'>    (arrays, index 0 unused); npt, the number of points; ex, the solution,</span></span>
+<span class="line" id="P30"><span class="ln">30</span><span class='hs'>    set in place. None is returned.</span></span>
+<span class="line" id="P31"><span class="ln">31</span></span>
+<span class="line" id="P32"><span class="ln">32</span><span class='hs'>    &quot;&quot;&quot;</span></span>
 <span class="line" id="P33"><span class="ln">33</span></span>
-<span class="line" id="P34"><span class="ln">34</span>    <span class='hc'># Back substitution (<a class='fl' href='#L25-L27'>Fortran lines 25–27</a>).</span></span>
-<span class="line" id="P35"><span class="ln">35</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(npt - <span class='hn'>1</span>, <span class='hn'>0</span>, -<span class='hn'>1</span>):      <span class='hc'># loop 2</span></span>
-<span class="line" id="P36"><span class="ln">36</span>        ex[j] = ex[j] - gama[j + <span class='hn'>1</span>] * ex[j + <span class='hn'>1</span>]</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+<span class="line" id="P34"><span class="ln">34</span>    <span class='hk'>if</span> tridiag_gs_core(a, b, c, ex_prime, npt, ex, gama):</span>
+<span class="line" id="P35"><span class="ln">35</span>        <span class='hk'>raise</span> SystemExit(<span class='hs'>&#x27;</span><span class='hs'>#TRIDIA:SINGULAR MATRIX</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="P36"><span class="ln">36</span></span>
+<span class="line" id="P37"><span class="ln">37</span></span>
+<span class="line" id="P38"><span class="ln">38</span><span class='hk'>def</span> tridiag_gs_core(a: np.ndarray, b: np.ndarray, c: np.ndarray, ex_prime: np.ndarray, npt: <span class='hb'>int</span>, ex: np.ndarray,</span>
+<span class="line" id="P39"><span class="ln">39</span>                    gama: np.ndarray) -&gt; <span class='hb'>int</span>:</span>
+<span class="line" id="P40"><span class="ln">40</span>    <span class='hs'>&quot;&quot;&quot;TRIDIAG_GS&#x27;s arithmetic, as tridiag_gs, with its work array GAMA as an argument; returns 0, or 1 where the</span></span>
+<span class="line" id="P41"><span class="ln">41</span><span class='hs'>    Fortran stops (a zero pivot), which the caller raises.</span></span>
+<span class="line" id="P42"><span class="ln">42</span></span>
+<span class="line" id="P43"><span class="ln">43</span><span class='hs'>    Translates: tridiag_gs.f#TRIDIAG_GS (7be4133)</span></span>
+<span class="line" id="P44"><span class="ln">44</span></span>
+<span class="line" id="P45"><span class="ln">45</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="P46"><span class="ln">46</span></span>
+<span class="line" id="P47"><span class="ln">47</span>    <span class='hc'># Forward elimination (<a class='fl' href='#L17-L24'>Fortran lines 17–24</a>).</span></span>
+<span class="line" id="P48"><span class="ln">48</span>    bet = b[<span class='hn'>1</span>]</span>
+<span class="line" id="P49"><span class="ln">49</span>    ex[<span class='hn'>1</span>] = ex_prime[<span class='hn'>1</span>] / bet</span>
+<span class="line" id="P50"><span class="ln">50</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>, npt + <span class='hn'>1</span>):          <span class='hc'># loop 1</span></span>
+<span class="line" id="P51"><span class="ln">51</span>        gama[j] = c[j - <span class='hn'>1</span>] / bet</span>
+<span class="line" id="P52"><span class="ln">52</span>        bet = b[j] - a[j] * gama[j]</span>
+<span class="line" id="P53"><span class="ln">53</span>        <span class='hk'>if</span> bet == <span class='hn'>0</span>:</span>
+<span class="line" id="P54"><span class="ln">54</span>            <span class='hk'>return</span> <span class='hn'>1</span>  <span class='hc'># <a class='fl' href='#L22'>Fortran line 22</a>: STOP &#x27;#TRIDIA:SINGULAR MATRIX&#x27; (raised by tridiag_gs)</span></span>
+<span class="line" id="P55"><span class="ln">55</span>        ex[j] = (ex_prime[j] - a[j] * ex[j - <span class='hn'>1</span>]) / bet</span>
+<span class="line" id="P56"><span class="ln">56</span></span>
+<span class="line" id="P57"><span class="ln">57</span>    <span class='hc'># Back substitution (<a class='fl' href='#L25-L27'>Fortran lines 25–27</a>).</span></span>
+<span class="line" id="P58"><span class="ln">58</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(npt - <span class='hn'>1</span>, <span class='hn'>0</span>, -<span class='hn'>1</span>):      <span class='hc'># loop 2</span></span>
+<span class="line" id="P59"><span class="ln">59</span>        ex[j] = ex[j] - gama[j + <span class='hn'>1</span>] * ex[j + <span class='hn'>1</span>]</span>
+<span class="line" id="P60"><span class="ln">60</span>    <span class='hk'>return</span> <span class='hn'>0</span></span>
+<span class="line" id="P61"><span class="ln">61</span></span>
+<span class="line" id="P62"><span class="ln">62</span></span>
+<span class="line" id="P63"><span class="ln">63</span>_tridiag_gs_nb = accel.njit(tridiag_gs_core, _nrt=<span class='hk'>False</span>)</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
 function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
 var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
 set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
@@ -101,4 +128,5 @@ function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}functi
 col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
 col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
 col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
-})();</script><script src='../terms.js' defer></script></body></html>
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script><script src='../terms.js' defer></script></body></html>

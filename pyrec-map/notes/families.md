@@ -91,7 +91,7 @@ Network()(log_density, log_temperature, composition)          # -> NetworkResult
 
 - **Inputs.** $`\log\rho`$, $`\log T`$, the whole composition array (species by row; the family reads its own rows, `species`, at column `shell`), and the family's per-point rate arrays (`rate_names`), set at `shell`. The network's size and species are the family's data, not the base's constants.
 - **Outputs.** The energy generation $`\epsilon`$ net of neutrinos (erg g⁻¹ s⁻¹), its derivatives in $`\ln\rho`$ and $`\ln T`$, its parts by branch (pp I–III, CNO, triple alpha, alpha captures), the neutrino losses, the ⁷Be mass fraction, and the rates.
-- **Stage methods.** `burn` and `burn_deuterium` (the composition burned over the step), `light_elements_start` and `light_elements` (the light elements' rates at the start of the step and their burning after the structure), `light_elements_due`, and `save_start` (the start-of-step composition).
+- **Stage methods.** `burn` and `burn_deuterium` (the composition burned over the step), `light_elements_start` and `light_elements` (the light elements' rates at the start of the step and their burning after the structure), `light_elements_due`, `save_start` (the start-of-step composition), and `renormalize` (the abundances clipped to [0, 1], Z at most 1 − X − ³He, Y the rest).
 - **The default.** engeb's kernel, unchanged; its `SAVE`d scalars are the `State`'s `network_saved`. Without a model, 0.54–0.61 µs a point compiled where the kernel serves the point, and byte for byte with pyrec's engeb on a grid of 5,187 points at each of two compositions.
 - **Narrower for now.** The solver's loop reads the network's 11 results by position and holds exactly 15 rate arrays, and the composition array has 15 species: fixed by the chain and the `State`'s layout today.
 
@@ -112,10 +112,10 @@ Convection()(want_derivatives, distortion_fp, distortion_ft, mixing_length, over
 
 - **Inputs.** The local state (24 values in YREC's order: $`T`$, $`P`$, $`\rho`$, $`r`$, $`m`$, $`L`$, $`\kappa`$, and the EOS's and the opacity's derivatives), the rotational distortion terms $`f_P`$, $`f_T`$, the mixing length $`\alpha`$, and the shell for the adiabatic-overshoot test.
 - **Outputs.** The actual gradient $`\nabla`$, the radiative gradient $`\nabla_\mathrm{rad}`$, the derivatives of $`\nabla`$ (the solver's Jacobian), the convective velocity (cm s⁻¹), and whether the point is convective.
-- **Stage methods.** `zones` (the convective and mixed zones, with overshoot), `mix` (the composition over the step: YREC's MIX, which also burns and settles through the installed network and diffusion families), `mix_zones` (the convection zones mixed fully), and `mixing_coefficients` (declared: diffusion coefficients each mixing process adds to; YREC's default mixes the zones instantly, so it gives none).
+- **Stage methods.** `mixing_flags`, `zones` (the convective and mixed zones, with overshoot), `semiconvection`, `mix_zones_mean` (each mixed zone to its mean), and `deep_mixing`: MIX's convection blocks, which `pyrec_oop/mixing.py`'s `advance_composition` calls in MIX's order with the network's and the diffusion's. Beside them, `mix_zones` (the convection zones mixed fully) and `mixing_coefficients` (declared: diffusion coefficients each mixing process adds to; YREC's default mixes the zones instantly, so it gives none).
 - **The default.** Böhm-Vitense's mixing-length theory as tpgrad.f has it; `point` is pyrec's tpgrad kernel, unchanged. The variant is the class's, not the signature's. Without a model, 0.2–0.5 µs a point on 2,192 points, byte for byte.
 - **Narrower for now.** `point` takes no composition gradient and no previous velocity or time step.
-- **Open.** The step calls only `convection.mix`, inside which YREC's MIX burns and settles: A convection family whose `mix` does not burn must call the network and diffusion itself. Whether the step should call them in MIX's order once MIX is restructured is open.
+- **Settled.** YREC's MIX is `pyrec_oop/mixing.py`'s `advance_composition`, which calls the convection's, the network's, and the diffusion's methods in MIX's order; the composition stage calls it at level 1 and the solver at levels 3 and 4, so that a family replaced for one is replaced for both.
 
 Directions (not implemented): [more convection and mixing](directions.md#convection).
 

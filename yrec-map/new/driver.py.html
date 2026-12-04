@@ -1,0 +1,687 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>new/driver.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ Object-oriented version / driver.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><main>
+<h1>driver.py</h1>
+<p class='muted'>Object-oriented version: 318 lines · 17 definitions</p>
+<h2>Header comments</h2>
+<pre class='doc'>YREC&#x27;s run on the object-oriented version: pyrec&#x27;s main() hands each kind card&#x27;s model loop to a Model.
+
+`YRECDriver.run_job` runs YREC&#x27;s job (main.f outside DO 100) from pyrec&#x27;s blocks of main.f (main_setup,
+main_start_kind, main_end_kind) with the calibrations (pyrec_oop.calibration.Calibration); for each kind card,
+`YRECDriver.run_kind` runs the model loop (DO 100) with one Model, whose step (model.STAGES) calls the
+installed families on a State. The State lives in pyrec&#x27;s own arrays (bridge.PyrecStorage), since YREC&#x27;s default
+families wrap pyrec&#x27;s routines; the Model installs its families into pyrec&#x27;s hook at its creation.
+
+What main.f&#x27;s step does besides the families is YREC&#x27;s run control and output, given to the Model as a control and
+an output: `YRECControl` (main.f 609-677: the pulsation and sound-speed output switches, AGEOUT, PDIST; then
+LPUNCH and LNEWFIT at label 15), `yrec_output` (WRTOUT, main.f 1078-1082). A failed structure (StepFailed: YREC
+does not retry) goes to STARIN with LARGE set, as main.f&#x27;s GOTO 15 does, which stops the run.
+
+The copy test (the design pages: what lives where): with PYREC_COPY_AT set (step numbers over the run, comma separated),
+after each such step the model is copied; the original runs on to the end of the kind card&#x27;s loop, its output files,
+screen text, and State are kept, then the output files are put back as they were at the copy, the copy is bound to
+pyrec&#x27;s storage (its values copied in place), and the run goes on with the copy. When the copy reaches the
+original&#x27;s last step, its outputs and State are compared with the original&#x27;s (`copytest.txt` in the run&#x27;s output
+folder); the run&#x27;s own files are then the copy&#x27;s, compared with the reference run as any run&#x27;s.
+
+Classes
+-------
+YRECDriver : The model loop of each kind card, driven by a Model.
+YRECControl : main.f&#x27;s controls at the top of each step.
+
+Functions
+---------
+yrec_output : WRTOUT, the step&#x27;s output.</pre>
+
+
+<h2>Contents</h2><ul class='toc'>
+<li><a href='#def-_g'>_g</a> <span class='muted'>function</span></li>
+<li><a href='#def-_s'>_s</a> <span class='muted'>function</span></li>
+<li><a href='#def-YRECControl'>YRECControl</a> <span class='muted'>class · main.f&#x27;s controls at the top of a step (Fortran lines 609-677), then label 15&#x27;s LPUNCH and</span></li>
+<li><a href='#def-YRECControl.__init__'>YRECControl.__init__</a> <span class='muted'>method</span></li>
+<li><a href='#def-YRECControl.__call__'>YRECControl.__call__</a> <span class='muted'>method</span></li>
+<li><a href='#def-yrec_output'>yrec_output</a> <span class='muted'>function · WRTOUT (main.f 1078-1082): the step&#x27;s lines in the output files; sets gl and LPUNCH.</span></li>
+<li><a href='#def-YRECDriver'>YRECDriver</a> <span class='muted'>class · The model loop of each kind card (main.f&#x27;s DO 100), driven by one Model with YREC&#x27;s famili</span></li>
+<li><a href='#def-YRECDriver.__init__'>YRECDriver.__init__</a> <span class='muted'>method</span></li>
+<li><a href='#def-YRECDriver.run_job'>YRECDriver.run_job</a> <span class='muted'>method · YREC&#x27;s run (main.f outside the model loop, lines 349-1235) on main.State ps: the setup, th</span></li>
+<li><a href='#def-YRECDriver.run_kind'>YRECDriver.run_kind</a> <span class='muted'>method · The model loop of kind card nk on main.State ps: &#x27;next&#x27; (the loop ran out), &#x27;end_kind&#x27;, or</span></li>
+<li><a href='#def-YRECDriver._step'>YRECDriver._step</a> <span class='muted'>method</span></li>
+<li><a href='#def-YRECDriver._failed'>YRECDriver._failed</a> <span class='muted'>method · YREC on a failed structure (main.f GOTO 15 with LARGE): STARIN, which prints RUN STOPPED a</span></li>
+<li><a href='#def-YRECDriver._copy'>YRECDriver._copy</a> <span class='muted'>method · Copy the model after this step; run the original on to the end of the kind card&#x27;s loop, ke</span></li>
+<li><a href='#def-YRECDriver._compare'>YRECDriver._compare</a> <span class='muted'>method</span></li>
+<li><a href='#def-_out_files'>_out_files</a> <span class='muted'>function</span></li>
+<li><a href='#def-_outputs_snapshot'>_outputs_snapshot</a> <span class='muted'>function · Every output file&#x27;s bytes (the run&#x27;s folder, YREC_OUTPUT, without the start models) and ea</span></li>
+<li><a href='#def-_outputs_restore'>_outputs_restore</a> <span class='muted'>function · The output files as they were at the snapshot, the units at their positions, the screen&#x27;s </span></li>
+</ul>
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_g'><h3><span id="L1"></span><span id="L2"></span><span id="L3"></span><span id="L4"></span><span id="L5"></span><span id="L6"></span><span id="L7"></span><span id="L8"></span><span id="L9"></span><span id="L10"></span><span id="L11"></span><span id="L12"></span><span id="L13"></span><span id="L14"></span><span id="L15"></span><span id="L16"></span><span id="L17"></span><span id="L18"></span><span id="L19"></span><span id="L20"></span><span id="L21"></span><span id="L22"></span><span id="L23"></span><span id="L24"></span><span id="L25"></span><span id="L26"></span><span id="L27"></span><span id="L28"></span><span id="L29"></span><span id="L30"></span><span id="L31"></span><span id="L32"></span><span id="L33"></span><span id="L34"></span><span id="L35"></span><span id="L36"></span><span id="L37"></span><span id="L38"></span><span id="L39"></span><span id="L40"></span><span id="L41"></span><span id="L42"></span><span id="L43"></span><span id="L44"></span><span id="L45"></span><span id="L46"></span><span id="L47"></span><span id="L48"></span><span id="L49"></span><span id="L50"></span><span id="L51"></span><span id="L52"></span><span id="L53"></span><span id="L54"></span><span class='kind'>function</span>_g</h3>
+<p class='muted'>lines 55–56</p>
+<pre>def _g(st, yrec: str):</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver._failed'>YRECDriver._failed</a></li>
+<li><a href='#def-yrec_output'>yrec_output</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>getattr</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L55"><span class="ln">55</span>def _g(st, yrec: str):</span>
+<span class="line" id="L56"><span class="ln">56</span>    return getattr(st, _F[yrec])</span></pre></details>
+</section>
+<section class='def' id='def-_s'><h3><span id="L57"></span><span id="L58"></span><span class='kind'>function</span>_s</h3>
+<p class='muted'>lines 59–60</p>
+<pre>def _s(st, yrec: str, value) -&gt; None:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-yrec_output'>yrec_output</a> ×2</li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>setattr</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L59"><span class="ln">59</span>def _s(st, yrec: str, value) -&gt; None:</span>
+<span class="line" id="L60"><span class="ln">60</span>    setattr(st, _F[yrec], value)</span></pre></details>
+</section>
+<section class='def' id='def-YRECControl'><h3><span id="L61"></span><span id="L62"></span><span id="L63"></span><span id="L64"></span><span id="L65"></span><span id="L66"></span><span id="L67"></span><span class='kind'>class</span>YRECControl</h3>
+<p class='muted'>lines 68–124</p>
+<pre>class YRECControl:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>main.f&#x27;s controls at the top of a step (Fortran lines 609-677), then label 15&#x27;s LPUNCH and LNEWFIT (lines
+698, 720): pyrec&#x27;s step() lines, on the State. fpatm, fpenv, fpmod (PDIST&#x27;s file names) come from main.State
+(the framework leaves them to Config).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver.__init__'>YRECDriver.__init__</a></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L68"><span class="ln">68</span>class YRECControl:</span>
+<span class="line" id="L69"><span class="ln">69</span>    &quot;&quot;&quot;main.f&#x27;s controls at the top of a step (Fortran lines 609-677), then label 15&#x27;s LPUNCH and LNEWFIT (lines</span>
+<span class="line" id="L70"><span class="ln">70</span>    698, 720): pyrec&#x27;s step() lines, on the State. fpatm, fpenv, fpmod (PDIST&#x27;s file names) come from main.State</span>
+<span class="line" id="L71"><span class="ln">71</span>    (the framework leaves them to Config).&quot;&quot;&quot;</span>
+<span class="line" id="L72"><span class="ln">72</span></span>
+<span class="line" id="L73"><span class="ln">73</span>    def __init__(self, driver: YRECDriver) -&gt; None:</span>
+<span class="line" id="L74"><span class="ln">74</span>        self.driver = driver</span>
+<span class="line" id="L75"><span class="ln">75</span></span>
+<span class="line" id="L76"><span class="ln">76</span>    def __call__(self, model: Model) -&gt; None:</span>
+<span class="line" id="L77"><span class="ln">77</span>        from pyrec_oop.io import acdpth_mod, sound_mod</span>
+<span class="line" id="L78"><span class="ln">78</span>        from pyrec_oop.io.pdist import pdist</span>
+<span class="line" id="L79"><span class="ln">79</span>        st = model.state</span>
+<span class="line" id="L80"><span class="ln">80</span>        nk, modeln = st.kind_card, st.pass_number</span>
+<span class="line" id="L81"><span class="ln">81</span>        # Fortran lines 609-612.</span>
+<span class="line" id="L82"><span class="ln">82</span>        if nml.lrwsh:</span>
+<span class="line" id="L83"><span class="ln">83</span>            io.rewind(io.ishort)</span>
+<span class="line" id="L84"><span class="ln">84</span>        # Pulsation output on the last model of the run (Fortran lines 614-616).</span>
+<span class="line" id="L85"><span class="ln">85</span>        if modeln == nml.nmodls[nk] and nk == nml.numrun:</span>
+<span class="line" id="L86"><span class="ln">86</span>            nml.lpulse = st.pulse_output</span>
+<span class="line" id="L87"><span class="ln">87</span>        # Pulsation output at chosen ages (AGEOUT), for the steps before and after each (Fortran lines 625-655).</span>
+<span class="line" id="L88"><span class="ln">88</span>        a = acdpth_mod</span>
+<span class="line" id="L89"><span class="ln">89</span>        a.ladon = bool(a.lacout)</span>
+<span class="line" id="L90"><span class="ln">90</span>        if a.lacout:</span>
+<span class="line" id="L91"><span class="ln">91</span>            if a.ljwrt:</span>
+<span class="line" id="L92"><span class="ln">92</span>                print(&#x27;LJWRT on&#x27;)</span>
+<span class="line" id="L93"><span class="ln">93</span>                nml.lpulse = st.pulse_output</span>
+<span class="line" id="L94"><span class="ln">94</span>                st.next_output_age = st.next_output_age + 1</span>
+<span class="line" id="L95"><span class="ln">95</span>                a.lclcd = True</span>
+<span class="line" id="L96"><span class="ln">96</span>                a.ljlast = False</span>
+<span class="line" id="L97"><span class="ln">97</span>                a.ljwrt = False</span>
+<span class="line" id="L98"><span class="ln">98</span>            elif not a.ljwrt:</span>
+<span class="line" id="L99"><span class="ln">99</span>                a.lclcd = False</span>
+<span class="line" id="L100"><span class="ln">100</span>            nao = st.next_output_age</span>
+<span class="line" id="L101"><span class="ln">101</span>            if nao &lt; 6:</span>
+<span class="line" id="L102"><span class="ln">102</span>                if (st.age + st.step_years / 1.0e9 - a.ageout[nao] &lt;= 0.0</span>
+<span class="line" id="L103"><span class="ln">103</span>                        and st.age + 2.0 * st.step_years / 1.0e9 - a.ageout[nao] &gt;= 0.0</span>
+<span class="line" id="L104"><span class="ln">104</span>                        and not a.ljwrt):</span>
+<span class="line" id="L105"><span class="ln">105</span>                    print(&#x27;AGEOUT reached&#x27;)</span>
+<span class="line" id="L106"><span class="ln">106</span>                    nml.lpulse = st.pulse_output</span>
+<span class="line" id="L107"><span class="ln">107</span>                    a.lclcd = True</span>
+<span class="line" id="L108"><span class="ln">108</span>                    a.ljlast = True</span>
+<span class="line" id="L109"><span class="ln">109</span>                    a.ljwrt = True</span>
+<span class="line" id="L110"><span class="ln">110</span>        # At the final age, pulsation output and sound speed (Fortran lines 662-667).</span>
+<span class="line" id="L111"><span class="ln">111</span>        if (rl_.lendag[nk] and nml.endage[nk] &gt; 0.0</span>
+<span class="line" id="L112"><span class="ln">112</span>                and abs(nml.endage[nk] - st.age * 1.0e9 - st.step_years) &lt;= 1.0):</span>
+<span class="line" id="L113"><span class="ln">113</span>            nml.lpulse = st.pulse_output</span>
+<span class="line" id="L114"><span class="ln">114</span>            sound_mod.lsound = True</span>
+<span class="line" id="L115"><span class="ln">115</span>        # Fortran lines 673-677.</span>
+<span class="line" id="L116"><span class="ln">116</span>        if nml.lpout:</span>
+<span class="line" id="L117"><span class="ln">117</span>            ps = self.driver.storage.ps</span>
+<span class="line" id="L118"><span class="ln">118</span>            st.pulse_last_l, st.pulse_last_t, st.pulse_last_age, st.pulse_length = pdist(</span>
+<span class="line" id="L119"><span class="ln">119</span>                st.pulse_last_l, st.pulse_last_t, st.pulse_last_age, st.pulse_length, st.log_luminosity,</span>
+<span class="line" id="L120"><span class="ln">120</span>                st.log_teff, modeln, nk, ps.fpatm, ps.fpenv, ps.fpmod, st.age)</span>
+<span class="line" id="L121"><span class="ln">121</span>        # Label 15 (after STARIN, which runs only after a failure: YRECDriver._failed): LPUNCH; LNEWFIT reset before</span>
+<span class="line" id="L122"><span class="ln">122</span>        # mass loss (Fortran lines 698, 720).</span>
+<span class="line" id="L123"><span class="ln">123</span>        st.computed = True</span>
+<span class="line" id="L124"><span class="ln">124</span>        st.new_fitting_point = False</span></pre></details>
+</section>
+<section class='def' id='def-YRECControl.__init__'><h3><span class='kind'>method</span>YRECControl.__init__</h3>
+<p class='muted'>lines 73–74</p>
+<pre>def __init__(self, driver: YRECDriver) -&gt; None:</pre>
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L73"><span class="ln">73</span>    def __init__(self, driver: YRECDriver) -&gt; None:</span>
+<span class="line" id="L74"><span class="ln">74</span>        self.driver = driver</span></pre></details>
+</section>
+<section class='def' id='def-YRECControl.__call__'><h3><span class='kind'>method</span>YRECControl.__call__</h3>
+<p class='muted'>lines 76–124</p>
+<pre>def __call__(self, model: Model) -&gt; None:</pre>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/iounits_mod.f.html'>iounits_mod.rewind</a> <span class='muted'>(iounits_mod.f)</span></li>
+<li><a href='../../yrec-map/pdist.f.html#def-PDIST'>pdist.pdist</a> <span class='muted'>(pdist.f)</span></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>abs</code>, <code>bool</code>, <code>print</code> ×2</p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L76"><span class="ln">76</span>    def __call__(self, model: Model) -&gt; None:</span>
+<span class="line" id="L77"><span class="ln">77</span>        from pyrec_oop.io import acdpth_mod, sound_mod</span>
+<span class="line" id="L78"><span class="ln">78</span>        from pyrec_oop.io.pdist import pdist</span>
+<span class="line" id="L79"><span class="ln">79</span>        st = model.state</span>
+<span class="line" id="L80"><span class="ln">80</span>        nk, modeln = st.kind_card, st.pass_number</span>
+<span class="line" id="L81"><span class="ln">81</span>        # Fortran lines 609-612.</span>
+<span class="line" id="L82"><span class="ln">82</span>        if nml.lrwsh:</span>
+<span class="line" id="L83"><span class="ln">83</span>            io.rewind(io.ishort)</span>
+<span class="line" id="L84"><span class="ln">84</span>        # Pulsation output on the last model of the run (Fortran lines 614-616).</span>
+<span class="line" id="L85"><span class="ln">85</span>        if modeln == nml.nmodls[nk] and nk == nml.numrun:</span>
+<span class="line" id="L86"><span class="ln">86</span>            nml.lpulse = st.pulse_output</span>
+<span class="line" id="L87"><span class="ln">87</span>        # Pulsation output at chosen ages (AGEOUT), for the steps before and after each (Fortran lines 625-655).</span>
+<span class="line" id="L88"><span class="ln">88</span>        a = acdpth_mod</span>
+<span class="line" id="L89"><span class="ln">89</span>        a.ladon = bool(a.lacout)</span>
+<span class="line" id="L90"><span class="ln">90</span>        if a.lacout:</span>
+<span class="line" id="L91"><span class="ln">91</span>            if a.ljwrt:</span>
+<span class="line" id="L92"><span class="ln">92</span>                print(&#x27;LJWRT on&#x27;)</span>
+<span class="line" id="L93"><span class="ln">93</span>                nml.lpulse = st.pulse_output</span>
+<span class="line" id="L94"><span class="ln">94</span>                st.next_output_age = st.next_output_age + 1</span>
+<span class="line" id="L95"><span class="ln">95</span>                a.lclcd = True</span>
+<span class="line" id="L96"><span class="ln">96</span>                a.ljlast = False</span>
+<span class="line" id="L97"><span class="ln">97</span>                a.ljwrt = False</span>
+<span class="line" id="L98"><span class="ln">98</span>            elif not a.ljwrt:</span>
+<span class="line" id="L99"><span class="ln">99</span>                a.lclcd = False</span>
+<span class="line" id="L100"><span class="ln">100</span>            nao = st.next_output_age</span>
+<span class="line" id="L101"><span class="ln">101</span>            if nao &lt; 6:</span>
+<span class="line" id="L102"><span class="ln">102</span>                if (st.age + st.step_years / 1.0e9 - a.ageout[nao] &lt;= 0.0</span>
+<span class="line" id="L103"><span class="ln">103</span>                        and st.age + 2.0 * st.step_years / 1.0e9 - a.ageout[nao] &gt;= 0.0</span>
+<span class="line" id="L104"><span class="ln">104</span>                        and not a.ljwrt):</span>
+<span class="line" id="L105"><span class="ln">105</span>                    print(&#x27;AGEOUT reached&#x27;)</span>
+<span class="line" id="L106"><span class="ln">106</span>                    nml.lpulse = st.pulse_output</span>
+<span class="line" id="L107"><span class="ln">107</span>                    a.lclcd = True</span>
+<span class="line" id="L108"><span class="ln">108</span>                    a.ljlast = True</span>
+<span class="line" id="L109"><span class="ln">109</span>                    a.ljwrt = True</span>
+<span class="line" id="L110"><span class="ln">110</span>        # At the final age, pulsation output and sound speed (Fortran lines 662-667).</span>
+<span class="line" id="L111"><span class="ln">111</span>        if (rl_.lendag[nk] and nml.endage[nk] &gt; 0.0</span>
+<span class="line" id="L112"><span class="ln">112</span>                and abs(nml.endage[nk] - st.age * 1.0e9 - st.step_years) &lt;= 1.0):</span>
+<span class="line" id="L113"><span class="ln">113</span>            nml.lpulse = st.pulse_output</span>
+<span class="line" id="L114"><span class="ln">114</span>            sound_mod.lsound = True</span>
+<span class="line" id="L115"><span class="ln">115</span>        # Fortran lines 673-677.</span>
+<span class="line" id="L116"><span class="ln">116</span>        if nml.lpout:</span>
+<span class="line" id="L117"><span class="ln">117</span>            ps = self.driver.storage.ps</span>
+<span class="line" id="L118"><span class="ln">118</span>            st.pulse_last_l, st.pulse_last_t, st.pulse_last_age, st.pulse_length = pdist(</span>
+<span class="line" id="L119"><span class="ln">119</span>                st.pulse_last_l, st.pulse_last_t, st.pulse_last_age, st.pulse_length, st.log_luminosity,</span>
+<span class="line" id="L120"><span class="ln">120</span>                st.log_teff, modeln, nk, ps.fpatm, ps.fpenv, ps.fpmod, st.age)</span>
+<span class="line" id="L121"><span class="ln">121</span>        # Label 15 (after STARIN, which runs only after a failure: YRECDriver._failed): LPUNCH; LNEWFIT reset before</span>
+<span class="line" id="L122"><span class="ln">122</span>        # mass loss (Fortran lines 698, 720).</span>
+<span class="line" id="L123"><span class="ln">123</span>        st.computed = True</span>
+<span class="line" id="L124"><span class="ln">124</span>        st.new_fitting_point = False</span></pre></details>
+</section>
+<section class='def' id='def-yrec_output'><h3><span id="L125"></span><span id="L126"></span><span class='kind'>function</span>yrec_output</h3>
+<p class='muted'>lines 127–139</p>
+<pre>def yrec_output(model: Model) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>WRTOUT (main.f 1078-1082): the step&#x27;s lines in the output files; sets gl and LPUNCH.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/wrtout.f.html#def-WRTOUT'>wrtout.wrtout</a> <span class='muted'>(wrtout.f)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>g</code> ×46</p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_g' title='_g in new/driver.py'>_g</a><a class='at' href='#L131' title='the call, line 131'>131</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_s' title='_s in new/driver.py'>_s</a><a class='at' href='#L138' title='the call, line 138'>138</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_s' title='_s in new/driver.py'>_s</a><a class='at' href='#L139' title='the call, line 139'>139</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L127"><span class="ln">127</span>def yrec_output(model: Model) -&gt; None:</span>
+<span class="line" id="L128"><span class="ln">128</span>    &quot;&quot;&quot;WRTOUT (main.f 1078-1082): the step&#x27;s lines in the output files; sets gl and LPUNCH.&quot;&quot;&quot;</span>
+<span class="line" id="L129"><span class="ln">129</span>    from pyrec_oop.io.wrtout import wrtout</span>
+<span class="line" id="L130"><span class="ln">130</span>    st = model.state</span>
+<span class="line" id="L131"><span class="ln">131</span>    g = lambda y: <a href="#def-_g" title="_g in new/driver.py">_g</a>(st, y)   # noqa: E731</span>
+<span class="line" id="L132"><span class="ln">132</span>    gl, lpunch = wrtout(</span>
+<span class="line" id="L133"><span class="ln">133</span>        g(&#x27;hcomp&#x27;), g(&#x27;hd&#x27;), g(&#x27;hl&#x27;), g(&#x27;hp&#x27;), g(&#x27;hr&#x27;), g(&#x27;hs&#x27;), g(&#x27;hs1&#x27;), g(&#x27;ht&#x27;), g(&#x27;lc&#x27;), g(&#x27;m&#x27;), g(&#x27;model&#x27;),</span>
+<span class="line" id="L134"><span class="ln">134</span>        g(&#x27;dage&#x27;), g(&#x27;ddage&#x27;), g(&#x27;smass&#x27;), g(&#x27;teffl&#x27;), g(&#x27;bl&#x27;), g(&#x27;gl&#x27;), g(&#x27;lshell&#x27;), g(&#x27;jxbeg&#x27;), g(&#x27;jxmid&#x27;),</span>
+<span class="line" id="L135"><span class="ln">135</span>        g(&#x27;jxend&#x27;), g(&#x27;jcore&#x27;), g(&#x27;jenv&#x27;), g(&#x27;tlumx&#x27;), g(&#x27;trit&#x27;), g(&#x27;tril&#x27;), g(&#x27;ps&#x27;), g(&#x27;ts&#x27;), g(&#x27;rs&#x27;), g(&#x27;cfenv&#x27;),</span>
+<span class="line" id="L136"><span class="ln">136</span>        g(&#x27;ftri&#x27;), g(&#x27;hstot&#x27;), g(&#x27;omega&#x27;), g(&#x27;lpunch&#x27;), g(&#x27;fp&#x27;), g(&#x27;ft&#x27;), g(&#x27;eta2&#x27;), g(&#x27;r0&#x27;), g(&#x27;hjm&#x27;), g(&#x27;hi&#x27;),</span>
+<span class="line" id="L137"><span class="ln">137</span>        g(&#x27;sjtot&#x27;), g(&#x27;skerot&#x27;), g(&#x27;hs2&#x27;), g(&#x27;cmixl&#x27;), g(&#x27;xmsol&#x27;), g(&#x27;compmix&#x27;))</span>
+<span class="line" id="L138"><span class="ln">138</span>    <a href="#def-_s" title="_s in new/driver.py">_s</a>(st, &#x27;gl&#x27;, gl)</span>
+<span class="line" id="L139"><span class="ln">139</span>    <a href="#def-_s" title="_s in new/driver.py">_s</a>(st, &#x27;lpunch&#x27;, lpunch)</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver'><h3><span id="L140"></span><span id="L141"></span><span class='kind'>class</span>YRECDriver</h3>
+<p class='muted'>lines 142–268</p>
+<pre>class YRECDriver:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The model loop of each kind card (main.f&#x27;s DO 100), driven by one Model with YREC&#x27;s families.
+
+Attributes
+----------
+storage : bridge.PyrecStorage
+model : Model
+    The running model (after a copy test, the copy).
+steps : int
+    Steps done over the run.
+copy_at : set of int
+    The steps after which the copy test copies the model (PYREC_COPY_AT).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/families.py.html#def-driver'>driver</a> <span class='muted'>(new/families.py)</span></li>
+</ul>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L142"><span class="ln">142</span>class YRECDriver:</span>
+<span class="line" id="L143"><span class="ln">143</span>    &quot;&quot;&quot;The model loop of each kind card (main.f&#x27;s DO 100), driven by one Model with YREC&#x27;s families.</span>
+<span class="line" id="L144"><span class="ln">144</span></span>
+<span class="line" id="L145"><span class="ln">145</span>    Attributes</span>
+<span class="line" id="L146"><span class="ln">146</span>    ----------</span>
+<span class="line" id="L147"><span class="ln">147</span>    storage : bridge.PyrecStorage</span>
+<span class="line" id="L148"><span class="ln">148</span>    model : Model</span>
+<span class="line" id="L149"><span class="ln">149</span>        The running model (after a copy test, the copy).</span>
+<span class="line" id="L150"><span class="ln">150</span>    steps : int</span>
+<span class="line" id="L151"><span class="ln">151</span>        Steps done over the run.</span>
+<span class="line" id="L152"><span class="ln">152</span>    copy_at : set of int</span>
+<span class="line" id="L153"><span class="ln">153</span>        The steps after which the copy test copies the model (PYREC_COPY_AT).</span>
+<span class="line" id="L154"><span class="ln">154</span></span>
+<span class="line" id="L155"><span class="ln">155</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L156"><span class="ln">156</span></span>
+<span class="line" id="L157"><span class="ln">157</span>    def __init__(self) -&gt; None:</span>
+<span class="line" id="L158"><span class="ln">158</span>        self.storage = bridge.PyrecStorage(None)</span>
+<span class="line" id="L159"><span class="ln">159</span>        self.model = Model(RUN_CONFIG if RUN_CONFIG is not None else Config(), None, Physics.yrec(), Numerics.yrec(),</span>
+<span class="line" id="L160"><span class="ln">160</span>                           storage=self.storage)</span>
+<span class="line" id="L161"><span class="ln">161</span>        self.model.controls = [YRECControl(self)]</span>
+<span class="line" id="L162"><span class="ln">162</span>        self.model.stops = yrec_stops()</span>
+<span class="line" id="L163"><span class="ln">163</span>        self.model.outputs = [yrec_output]</span>
+<span class="line" id="L164"><span class="ln">164</span>        self.steps = 0</span>
+<span class="line" id="L165"><span class="ln">165</span>        self.copy_at = {int(x) for x in os.environ.get(&quot;PYREC_COPY_AT&quot;, &quot;&quot;).split(&quot;,&quot;) if x.strip()}</span>
+<span class="line" id="L166"><span class="ln">166</span>        self._pending = None</span>
+<span class="line" id="L167"><span class="ln">167</span></span>
+<span class="line" id="L168"><span class="ln">168</span>    def run_job(self, ps) -&gt; None:</span>
+<span class="line" id="L169"><span class="ln">169</span>        &quot;&quot;&quot;YREC&#x27;s run (main.f outside the model loop, lines 349-1235) on main.State ps: the setup, then for each kind</span>
+<span class="line" id="L170"><span class="ln">170</span>        card its start (pyrec&#x27;s main_start_kind), its model loop (run_kind), its end (main_end_kind) and the</span>
+<span class="line" id="L171"><span class="ln">171</span>        calibrations&#x27; check; the calibrations&#x27; summary and STOP (SystemExit) last.&quot;&quot;&quot;</span>
+<span class="line" id="L172"><span class="ln">172</span>        from pyrec_oop.control import main as m</span>
+<span class="line" id="L173"><span class="ln">173</span>        from pyrec_oop.calibration import Calibration</span>
+<span class="line" id="L174"><span class="ln">174</span>        m.main_setup(ps)</span>
+<span class="line" id="L175"><span class="ln">175</span>        calibration = Calibration()</span>
+<span class="line" id="L176"><span class="ln">176</span>        calibration.start(ps)</span>
+<span class="line" id="L177"><span class="ln">177</span>        for nk in range(1, nml.numrun + 1):</span>
+<span class="line" id="L178"><span class="ln">178</span>            m.main_start_kind(ps, nk)</span>
+<span class="line" id="L179"><span class="ln">179</span>            if self.run_kind(ps, nk) == &#x27;rescale&#x27;:</span>
+<span class="line" id="L180"><span class="ln">180</span>                continue                                  # main.f: go to 200</span>
+<span class="line" id="L181"><span class="ln">181</span>            m.main_end_kind(ps)</span>
+<span class="line" id="L182"><span class="ln">182</span>            if calibration.check(ps, nk):</span>
+<span class="line" id="L183"><span class="ln">183</span>                break                                     # main.f: go to 250</span>
+<span class="line" id="L184"><span class="ln">184</span>        else:</span>
+<span class="line" id="L185"><span class="ln">185</span>            nk = max(1, nml.numrun + 1)                   # as main.f leaves NK after DO 200 (control.main.main)</span>
+<span class="line" id="L186"><span class="ln">186</span>        calibration.summary(ps, nk)</span>
+<span class="line" id="L187"><span class="ln">187</span></span>
+<span class="line" id="L188"><span class="ln">188</span>    def run_kind(self, ps, nk: int) -&gt; str:</span>
+<span class="line" id="L189"><span class="ln">189</span>        &quot;&quot;&quot;The model loop of kind card nk on main.State ps: &#x27;next&#x27; (the loop ran out), &#x27;end_kind&#x27;, or &#x27;rescale&#x27;.&quot;&quot;&quot;</span>
+<span class="line" id="L190"><span class="ln">190</span>        self.storage.ps = ps</span>
+<span class="line" id="L191"><span class="ln">191</span>        self.storage.rebind(self.model)</span>
+<span class="line" id="L192"><span class="ln">192</span>        model = self.model</span>
+<span class="line" id="L193"><span class="ln">193</span>        outcome = &#x27;next&#x27;</span>
+<span class="line" id="L194"><span class="ln">194</span>        modeln = 1</span>
+<span class="line" id="L195"><span class="ln">195</span>        while modeln &lt;= nml.nmodls[nk]:</span>
+<span class="line" id="L196"><span class="ln">196</span>            model.state.pass_number = modeln</span>
+<span class="line" id="L197"><span class="ln">197</span>            outcome = self._step(model)</span>
+<span class="line" id="L198"><span class="ln">198</span>            self.steps += 1</span>
+<span class="line" id="L199"><span class="ln">199</span>            if self.steps in self.copy_at:</span>
+<span class="line" id="L200"><span class="ln">200</span>                model = self._copy(model, nk, modeln, outcome)</span>
+<span class="line" id="L201"><span class="ln">201</span>            if self._pending is not None and self.steps == self._pending[&#x27;steps&#x27;]:</span>
+<span class="line" id="L202"><span class="ln">202</span>                self._compare(model, outcome)</span>
+<span class="line" id="L203"><span class="ln">203</span>            if outcome != &#x27;next&#x27;:</span>
+<span class="line" id="L204"><span class="ln">204</span>                break</span>
+<span class="line" id="L205"><span class="ln">205</span>            modeln += 1</span>
+<span class="line" id="L206"><span class="ln">206</span>        if self._pending is not None:</span>
+<span class="line" id="L207"><span class="ln">207</span>            self._compare(model, outcome)</span>
+<span class="line" id="L208"><span class="ln">208</span>        self.model = model</span>
+<span class="line" id="L209"><span class="ln">209</span>        bridge.back(model.state, ps)</span>
+<span class="line" id="L210"><span class="ln">210</span>        return outcome</span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span>    def _step(self, model: Model) -&gt; str:</span>
+<span class="line" id="L213"><span class="ln">213</span>        try:</span>
+<span class="line" id="L214"><span class="ln">214</span>            out = model.model()</span>
+<span class="line" id="L215"><span class="ln">215</span>        except StepFailed:</span>
+<span class="line" id="L216"><span class="ln">216</span>            self._failed(model)</span>
+<span class="line" id="L217"><span class="ln">217</span>            raise</span>
+<span class="line" id="L218"><span class="ln">218</span>        if out is Outcome.END:</span>
+<span class="line" id="L219"><span class="ln">219</span>            return model.stopped_by.outcome</span>
+<span class="line" id="L220"><span class="ln">220</span>        return &#x27;next&#x27;</span>
+<span class="line" id="L221"><span class="ln">221</span></span>
+<span class="line" id="L222"><span class="ln">222</span>    def _failed(self, model: Model) -&gt; None:</span>
+<span class="line" id="L223"><span class="ln">223</span>        &quot;&quot;&quot;YREC on a failed structure (main.f GOTO 15 with LARGE): STARIN, which prints RUN STOPPED and stops.&quot;&quot;&quot;</span>
+<span class="line" id="L224"><span class="ln">224</span>        from pyrec_oop.io.starin import starin</span>
+<span class="line" id="L225"><span class="ln">225</span>        st = model.state</span>
+<span class="line" id="L226"><span class="ln">226</span>        g = lambda y: _g(st, y)   # noqa: E731</span>
+<span class="line" id="L227"><span class="ln">227</span>        starin(g(&#x27;bl&#x27;), g(&#x27;cfenv&#x27;), g(&#x27;dage&#x27;), g(&#x27;ddage&#x27;), g(&#x27;delts&#x27;), g(&#x27;deltsh&#x27;), g(&#x27;eta2&#x27;), g(&#x27;fp&#x27;), g(&#x27;ft&#x27;),</span>
+<span class="line" id="L228"><span class="ln">228</span>               g(&#x27;ftri&#x27;), g(&#x27;hcomp&#x27;), g(&#x27;hd&#x27;), g(&#x27;hi&#x27;), g(&#x27;hjm&#x27;), g(&#x27;hkerot&#x27;), g(&#x27;hl&#x27;), g(&#x27;hp&#x27;), g(&#x27;hr&#x27;), g(&#x27;hs&#x27;),</span>
+<span class="line" id="L229"><span class="ln">229</span>               g(&#x27;hs1&#x27;), g(&#x27;hs2&#x27;), g(&#x27;hstot&#x27;), g(&#x27;ht&#x27;), g(&#x27;ikut&#x27;), g(&#x27;istore&#x27;), g(&#x27;jenv&#x27;), True, g(&#x27;lc&#x27;), g(&#x27;lnew&#x27;),</span>
+<span class="line" id="L230"><span class="ln">230</span>               g(&#x27;m&#x27;), g(&#x27;model&#x27;), g(&#x27;nk&#x27;), g(&#x27;omega&#x27;), g(&#x27;ps&#x27;), g(&#x27;qiw&#x27;), g(&#x27;r0&#x27;), g(&#x27;rs&#x27;), g(&#x27;sjtot&#x27;),</span>
+<span class="line" id="L231"><span class="ln">231</span>               g(&#x27;skerot&#x27;), g(&#x27;smass&#x27;), g(&#x27;teffl&#x27;), g(&#x27;tlumx&#x27;), g(&#x27;tril&#x27;), g(&#x27;trit&#x27;), g(&#x27;ts&#x27;), g(&#x27;vel&#x27;), g(&#x27;hg&#x27;),</span>
+<span class="line" id="L232"><span class="ln">232</span>               g(&#x27;v&#x27;), g(&#x27;cmixl&#x27;), g(&#x27;compmix&#x27;))</span>
+<span class="line" id="L233"><span class="ln">233</span></span>
+<span class="line" id="L234"><span class="ln">234</span>    # --- The copy test ------------------------------------------------------------------------------------------</span>
+<span class="line" id="L235"><span class="ln">235</span></span>
+<span class="line" id="L236"><span class="ln">236</span>    def _copy(self, a: Model, nk: int, modeln: int, outcome: str) -&gt; Model:</span>
+<span class="line" id="L237"><span class="ln">237</span>        &quot;&quot;&quot;Copy the model after this step; run the original on to the end of the kind card&#x27;s loop, keep its</span>
+<span class="line" id="L238"><span class="ln">238</span>        outputs and State; put the outputs back and go on with the copy.&quot;&quot;&quot;</span>
+<span class="line" id="L239"><span class="ln">239</span>        snap = _outputs_snapshot()</span>
+<span class="line" id="L240"><span class="ln">240</span>        b = a.copy()</span>
+<span class="line" id="L241"><span class="ln">241</span>        steps, out, m2 = self.steps, outcome, modeln</span>
+<span class="line" id="L242"><span class="ln">242</span>        while out == &#x27;next&#x27; and m2 &lt; nml.nmodls[nk]:</span>
+<span class="line" id="L243"><span class="ln">243</span>            m2 += 1</span>
+<span class="line" id="L244"><span class="ln">244</span>            a.state.pass_number = m2</span>
+<span class="line" id="L245"><span class="ln">245</span>            out = self._step(a)</span>
+<span class="line" id="L246"><span class="ln">246</span>            steps += 1</span>
+<span class="line" id="L247"><span class="ln">247</span>        self._pending = dict(at=self.steps, steps=steps, outcome=out, outputs=_outputs_snapshot(),</span>
+<span class="line" id="L248"><span class="ln">248</span>                             state=a.state.copy())</span>
+<span class="line" id="L249"><span class="ln">249</span>        _outputs_restore(snap)</span>
+<span class="line" id="L250"><span class="ln">250</span>        self.storage.bind(b)</span>
+<span class="line" id="L251"><span class="ln">251</span>        return b</span>
+<span class="line" id="L252"><span class="ln">252</span></span>
+<span class="line" id="L253"><span class="ln">253</span>    def _compare(self, b: Model, outcome: str) -&gt; None:</span>
+<span class="line" id="L254"><span class="ln">254</span>        p, self._pending = self._pending, None</span>
+<span class="line" id="L255"><span class="ln">255</span>        mine = _outputs_snapshot()</span>
+<span class="line" id="L256"><span class="ln">256</span>        files = sorted(set(p[&#x27;outputs&#x27;]) | set(mine))</span>
+<span class="line" id="L257"><span class="ln">257</span>        differ = [f for f in files if p[&#x27;outputs&#x27;].get(f) != mine.get(f)]</span>
+<span class="line" id="L258"><span class="ln">258</span>        fields = b.state.differences(p[&#x27;state&#x27;])</span>
+<span class="line" id="L259"><span class="ln">259</span>        same_step = self.steps == p[&#x27;steps&#x27;] and outcome == p[&#x27;outcome&#x27;]</span>
+<span class="line" id="L260"><span class="ln">260</span>        verdict = &#x27;IDENTICAL&#x27; if not differ and not fields and same_step else &#x27;DIFFERENT&#x27;</span>
+<span class="line" id="L261"><span class="ln">261</span>        root = os.environ.get(&quot;YREC_OUTPUT&quot;, &quot;.&quot;)</span>
+<span class="line" id="L262"><span class="ln">262</span>        with open(os.path.join(root, &quot;copytest.txt&quot;), &quot;a&quot;) as f:</span>
+<span class="line" id="L263"><span class="ln">263</span>            f.write(f&quot;copied after step {p[&#x27;at&#x27;]}; original ran to step {p[&#x27;steps&#x27;]} ({p[&#x27;outcome&#x27;]}); copy at &quot;</span>
+<span class="line" id="L264"><span class="ln">264</span>                    f&quot;step {self.steps} ({outcome}): {verdict}\n&quot;)</span>
+<span class="line" id="L265"><span class="ln">265</span>            if differ:</span>
+<span class="line" id="L266"><span class="ln">266</span>                f.write(f&quot;  output files differing: {differ}\n&quot;)</span>
+<span class="line" id="L267"><span class="ln">267</span>            if fields:</span>
+<span class="line" id="L268"><span class="ln">268</span>                f.write(f&quot;  State fields differing: {fields}\n&quot;)</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver.__init__'><h3><span class='kind'>method</span>YRECDriver.__init__</h3>
+<p class='muted'>lines 157–166</p>
+<pre>def __init__(self) -&gt; None:</pre>
+
+<details><summary>External calls (3)</summary><p><code>int</code>, <code>os.environ.get</code>, <code>x.strip</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/model.py.html#def-yrec_stops' title='yrec_stops in new/model.py'>yrec_stops</a><a class='at' href='#L162' title='the call, line 162'>162</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L157"><span class="ln">157</span>    def __init__(self) -&gt; None:</span>
+<span class="line" id="L158"><span class="ln">158</span>        self.storage = bridge.<a href="../../yrec-map/new/bridge.py.html#def-PyrecStorage" title="PyrecStorage in new/bridge.py">PyrecStorage</a>(None)</span>
+<span class="line" id="L159"><span class="ln">159</span>        self.model = <a href="../../yrec-map/new/model.py.html#def-Model" title="Model in new/model.py">Model</a>(RUN_CONFIG if RUN_CONFIG is not None else <a href="../../yrec-map/new/config.py.html#def-Config" title="Config in new/config.py">Config</a>(), None, Physics.<a href="../../yrec-map/new/physics.py.html#def-Physics.yrec" title="Physics.yrec in new/physics.py">yrec</a>(), Numerics.<a href="../../yrec-map/new/numerics.py.html#def-Numerics.yrec" title="Numerics.yrec in new/numerics.py">yrec</a>(),</span>
+<span class="line" id="L160"><span class="ln">160</span>                           storage=self.storage)</span>
+<span class="line" id="L161"><span class="ln">161</span>        self.model.controls = [<a href="#def-YRECControl" title="YRECControl in new/driver.py">YRECControl</a>(self)]</span>
+<span class="line" id="L162"><span class="ln">162</span>        self.model.stops = <a href="../../yrec-map/new/model.py.html#def-yrec_stops" title="yrec_stops in new/model.py">yrec_stops</a>()</span>
+<span class="line" id="L163"><span class="ln">163</span>        self.model.outputs = [yrec_output]</span>
+<span class="line" id="L164"><span class="ln">164</span>        self.steps = 0</span>
+<span class="line" id="L165"><span class="ln">165</span>        self.copy_at = {int(x) for x in os.environ.get(&quot;PYREC_COPY_AT&quot;, &quot;&quot;).split(&quot;,&quot;) if x.strip()}</span>
+<span class="line" id="L166"><span class="ln">166</span>        self._pending = None</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver.run_job'><h3><span class='kind'>method</span>YRECDriver.run_job</h3>
+<p class='muted'>lines 168–186</p>
+<pre>def run_job(self, ps) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>YREC&#x27;s run (main.f outside the model loop, lines 349-1235) on main.State ps: the setup, then for each kind
+card its start (pyrec&#x27;s main_start_kind), its model loop (run_kind), its end (main_end_kind) and the
+calibrations&#x27; check; the calibrations&#x27; summary and STOP (SystemExit) last.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/main.f.html'>main.main_end_kind</a> <span class='muted'>(main.f)</span></li>
+<li><a href='../../yrec-map/main.f.html'>main.main_setup</a> <span class='muted'>(main.f)</span></li>
+<li><a href='../../yrec-map/main.f.html'>main.main_start_kind</a> <span class='muted'>(main.f)</span></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>max</code>, <code>range</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L168"><span class="ln">168</span>    def run_job(self, ps) -&gt; None:</span>
+<span class="line" id="L169"><span class="ln">169</span>        &quot;&quot;&quot;YREC&#x27;s run (main.f outside the model loop, lines 349-1235) on main.State ps: the setup, then for each kind</span>
+<span class="line" id="L170"><span class="ln">170</span>        card its start (pyrec&#x27;s main_start_kind), its model loop (run_kind), its end (main_end_kind) and the</span>
+<span class="line" id="L171"><span class="ln">171</span>        calibrations&#x27; check; the calibrations&#x27; summary and STOP (SystemExit) last.&quot;&quot;&quot;</span>
+<span class="line" id="L172"><span class="ln">172</span>        from pyrec_oop.control import main as m</span>
+<span class="line" id="L173"><span class="ln">173</span>        from pyrec_oop.calibration import Calibration</span>
+<span class="line" id="L174"><span class="ln">174</span>        m.main_setup(ps)</span>
+<span class="line" id="L175"><span class="ln">175</span>        calibration = <a href="../../yrec-map/new/calibration.py.html#def-Calibration" title="Calibration in new/calibration.py">Calibration</a>()</span>
+<span class="line" id="L176"><span class="ln">176</span>        calibration.<a href="../../yrec-map/new/calibration.py.html#def-Calibration.start" title="Calibration.start in new/calibration.py">start</a>(ps)</span>
+<span class="line" id="L177"><span class="ln">177</span>        for nk in range(1, nml.numrun + 1):</span>
+<span class="line" id="L178"><span class="ln">178</span>            m.main_start_kind(ps, nk)</span>
+<span class="line" id="L179"><span class="ln">179</span>            if self.<a href="#def-YRECDriver.run_kind" title="YRECDriver.run_kind in new/driver.py">run_kind</a>(ps, nk) == &#x27;rescale&#x27;:</span>
+<span class="line" id="L180"><span class="ln">180</span>                continue                                  # main.f: go to 200</span>
+<span class="line" id="L181"><span class="ln">181</span>            m.main_end_kind(ps)</span>
+<span class="line" id="L182"><span class="ln">182</span>            if calibration.<a href="../../yrec-map/new/calibration.py.html#def-Calibration.check" title="Calibration.check in new/calibration.py">check</a>(ps, nk):</span>
+<span class="line" id="L183"><span class="ln">183</span>                break                                     # main.f: go to 250</span>
+<span class="line" id="L184"><span class="ln">184</span>        else:</span>
+<span class="line" id="L185"><span class="ln">185</span>            nk = max(1, nml.numrun + 1)                   # as main.f leaves NK after DO 200 (control.main.main)</span>
+<span class="line" id="L186"><span class="ln">186</span>        calibration.<a href="../../yrec-map/new/calibration.py.html#def-Calibration.summary" title="Calibration.summary in new/calibration.py">summary</a>(ps, nk)</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver.run_kind'><h3><span class='kind'>method</span>YRECDriver.run_kind</h3>
+<p class='muted'>lines 188–210</p>
+<pre>def run_kind(self, ps, nk: int) -&gt; str:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The model loop of kind card nk on main.State ps: &#x27;next&#x27; (the loop ran out), &#x27;end_kind&#x27;, or &#x27;rescale&#x27;.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver.run_job'>YRECDriver.run_job</a></li>
+</ul>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/bridge.py.html#def-back' title='back in new/bridge.py'>back</a><a class='at' href='#L209' title='the call, line 209'>209</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L188"><span class="ln">188</span>    def run_kind(self, ps, nk: int) -&gt; str:</span>
+<span class="line" id="L189"><span class="ln">189</span>        &quot;&quot;&quot;The model loop of kind card nk on main.State ps: &#x27;next&#x27; (the loop ran out), &#x27;end_kind&#x27;, or &#x27;rescale&#x27;.&quot;&quot;&quot;</span>
+<span class="line" id="L190"><span class="ln">190</span>        self.storage.ps = ps</span>
+<span class="line" id="L191"><span class="ln">191</span>        self.storage.<a href="../../yrec-map/new/bridge.py.html#def-PyrecStorage.rebind" title="PyrecStorage.rebind in new/bridge.py">rebind</a>(self.model)</span>
+<span class="line" id="L192"><span class="ln">192</span>        model = self.model</span>
+<span class="line" id="L193"><span class="ln">193</span>        outcome = &#x27;next&#x27;</span>
+<span class="line" id="L194"><span class="ln">194</span>        modeln = 1</span>
+<span class="line" id="L195"><span class="ln">195</span>        while modeln &lt;= nml.nmodls[nk]:</span>
+<span class="line" id="L196"><span class="ln">196</span>            model.state.pass_number = modeln</span>
+<span class="line" id="L197"><span class="ln">197</span>            outcome = self.<a href="#def-YRECDriver._step" title="YRECDriver._step in new/driver.py">_step</a>(model)</span>
+<span class="line" id="L198"><span class="ln">198</span>            self.steps += 1</span>
+<span class="line" id="L199"><span class="ln">199</span>            if self.steps in self.copy_at:</span>
+<span class="line" id="L200"><span class="ln">200</span>                model = self.<a href="#def-YRECDriver._copy" title="YRECDriver._copy in new/driver.py">_copy</a>(model, nk, modeln, outcome)</span>
+<span class="line" id="L201"><span class="ln">201</span>            if self._pending is not None and self.steps == self._pending[&#x27;steps&#x27;]:</span>
+<span class="line" id="L202"><span class="ln">202</span>                self.<a href="#def-YRECDriver._compare" title="YRECDriver._compare in new/driver.py">_compare</a>(model, outcome)</span>
+<span class="line" id="L203"><span class="ln">203</span>            if outcome != &#x27;next&#x27;:</span>
+<span class="line" id="L204"><span class="ln">204</span>                break</span>
+<span class="line" id="L205"><span class="ln">205</span>            modeln += 1</span>
+<span class="line" id="L206"><span class="ln">206</span>        if self._pending is not None:</span>
+<span class="line" id="L207"><span class="ln">207</span>            self.<a href="#def-YRECDriver._compare" title="YRECDriver._compare in new/driver.py">_compare</a>(model, outcome)</span>
+<span class="line" id="L208"><span class="ln">208</span>        self.model = model</span>
+<span class="line" id="L209"><span class="ln">209</span>        bridge.<a href="../../yrec-map/new/bridge.py.html#def-back" title="back in new/bridge.py">back</a>(model.state, ps)</span>
+<span class="line" id="L210"><span class="ln">210</span>        return outcome</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver._step'><h3><span class='kind'>method</span>YRECDriver._step</h3>
+<p class='muted'>lines 212–220</p>
+<pre>def _step(self, model: Model) -&gt; str:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver._copy'>YRECDriver._copy</a></li>
+<li><a href='#def-YRECDriver.run_kind'>YRECDriver.run_kind</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>model.model</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L212"><span class="ln">212</span>    def _step(self, model: Model) -&gt; str:</span>
+<span class="line" id="L213"><span class="ln">213</span>        try:</span>
+<span class="line" id="L214"><span class="ln">214</span>            out = model.model()</span>
+<span class="line" id="L215"><span class="ln">215</span>        except StepFailed:</span>
+<span class="line" id="L216"><span class="ln">216</span>            self.<a href="#def-YRECDriver._failed" title="YRECDriver._failed in new/driver.py">_failed</a>(model)</span>
+<span class="line" id="L217"><span class="ln">217</span>            raise</span>
+<span class="line" id="L218"><span class="ln">218</span>        if out is Outcome.END:</span>
+<span class="line" id="L219"><span class="ln">219</span>            return model.stopped_by.outcome</span>
+<span class="line" id="L220"><span class="ln">220</span>        return &#x27;next&#x27;</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver._failed'><h3><span class='kind'>method</span>YRECDriver._failed</h3>
+<p class='muted'>lines 222–232</p>
+<pre>def _failed(self, model: Model) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>YREC on a failed structure (main.f GOTO 15 with LARGE): STARIN, which prints RUN STOPPED and stops.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/starin.f.html#def-STARIN'>starin.starin</a> <span class='muted'>(starin.f)</span></li>
+</ul>
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver._step'>YRECDriver._step</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>g</code> ×49</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_g' title='_g in new/driver.py'>_g</a><a class='at' href='#L226' title='the call, line 226'>226</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L222"><span class="ln">222</span>    def _failed(self, model: Model) -&gt; None:</span>
+<span class="line" id="L223"><span class="ln">223</span>        &quot;&quot;&quot;YREC on a failed structure (main.f GOTO 15 with LARGE): STARIN, which prints RUN STOPPED and stops.&quot;&quot;&quot;</span>
+<span class="line" id="L224"><span class="ln">224</span>        from pyrec_oop.io.starin import starin</span>
+<span class="line" id="L225"><span class="ln">225</span>        st = model.state</span>
+<span class="line" id="L226"><span class="ln">226</span>        g = lambda y: <a href="#def-_g" title="_g in new/driver.py">_g</a>(st, y)   # noqa: E731</span>
+<span class="line" id="L227"><span class="ln">227</span>        starin(g(&#x27;bl&#x27;), g(&#x27;cfenv&#x27;), g(&#x27;dage&#x27;), g(&#x27;ddage&#x27;), g(&#x27;delts&#x27;), g(&#x27;deltsh&#x27;), g(&#x27;eta2&#x27;), g(&#x27;fp&#x27;), g(&#x27;ft&#x27;),</span>
+<span class="line" id="L228"><span class="ln">228</span>               g(&#x27;ftri&#x27;), g(&#x27;hcomp&#x27;), g(&#x27;hd&#x27;), g(&#x27;hi&#x27;), g(&#x27;hjm&#x27;), g(&#x27;hkerot&#x27;), g(&#x27;hl&#x27;), g(&#x27;hp&#x27;), g(&#x27;hr&#x27;), g(&#x27;hs&#x27;),</span>
+<span class="line" id="L229"><span class="ln">229</span>               g(&#x27;hs1&#x27;), g(&#x27;hs2&#x27;), g(&#x27;hstot&#x27;), g(&#x27;ht&#x27;), g(&#x27;ikut&#x27;), g(&#x27;istore&#x27;), g(&#x27;jenv&#x27;), True, g(&#x27;lc&#x27;), g(&#x27;lnew&#x27;),</span>
+<span class="line" id="L230"><span class="ln">230</span>               g(&#x27;m&#x27;), g(&#x27;model&#x27;), g(&#x27;nk&#x27;), g(&#x27;omega&#x27;), g(&#x27;ps&#x27;), g(&#x27;qiw&#x27;), g(&#x27;r0&#x27;), g(&#x27;rs&#x27;), g(&#x27;sjtot&#x27;),</span>
+<span class="line" id="L231"><span class="ln">231</span>               g(&#x27;skerot&#x27;), g(&#x27;smass&#x27;), g(&#x27;teffl&#x27;), g(&#x27;tlumx&#x27;), g(&#x27;tril&#x27;), g(&#x27;trit&#x27;), g(&#x27;ts&#x27;), g(&#x27;vel&#x27;), g(&#x27;hg&#x27;),</span>
+<span class="line" id="L232"><span class="ln">232</span>               g(&#x27;v&#x27;), g(&#x27;cmixl&#x27;), g(&#x27;compmix&#x27;))</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver._copy'><h3><span class='kind'>method</span>YRECDriver._copy</h3>
+<p class='muted'>lines 236–251</p>
+<pre>def _copy(self, a: Model, nk: int, modeln: int, outcome: str) -&gt; Model:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Copy the model after this step; run the original on to the end of the kind card&#x27;s loop, keep its
+outputs and State; put the outputs back and go on with the copy.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver.run_kind'>YRECDriver.run_kind</a></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>a.copy</code>, <code>a.state.copy</code>, <code>dict</code></p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_outputs_snapshot' title='_outputs_snapshot in new/driver.py'>_outputs_snapshot</a><a class='at' href='#L239' title='the call, line 239'>239</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_outputs_snapshot' title='_outputs_snapshot in new/driver.py'>_outputs_snapshot</a><a class='at' href='#L247' title='the call, line 247'>247</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_outputs_restore' title='_outputs_restore in new/driver.py'>_outputs_restore</a><a class='at' href='#L249' title='the call, line 249'>249</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L236"><span class="ln">236</span>    def _copy(self, a: Model, nk: int, modeln: int, outcome: str) -&gt; Model:</span>
+<span class="line" id="L237"><span class="ln">237</span>        &quot;&quot;&quot;Copy the model after this step; run the original on to the end of the kind card&#x27;s loop, keep its</span>
+<span class="line" id="L238"><span class="ln">238</span>        outputs and State; put the outputs back and go on with the copy.&quot;&quot;&quot;</span>
+<span class="line" id="L239"><span class="ln">239</span>        snap = <a href="#def-_outputs_snapshot" title="_outputs_snapshot in new/driver.py">_outputs_snapshot</a>()</span>
+<span class="line" id="L240"><span class="ln">240</span>        b = a.copy()</span>
+<span class="line" id="L241"><span class="ln">241</span>        steps, out, m2 = self.steps, outcome, modeln</span>
+<span class="line" id="L242"><span class="ln">242</span>        while out == &#x27;next&#x27; and m2 &lt; nml.nmodls[nk]:</span>
+<span class="line" id="L243"><span class="ln">243</span>            m2 += 1</span>
+<span class="line" id="L244"><span class="ln">244</span>            a.state.pass_number = m2</span>
+<span class="line" id="L245"><span class="ln">245</span>            out = self.<a href="#def-YRECDriver._step" title="YRECDriver._step in new/driver.py">_step</a>(a)</span>
+<span class="line" id="L246"><span class="ln">246</span>            steps += 1</span>
+<span class="line" id="L247"><span class="ln">247</span>        self._pending = dict(at=self.steps, steps=steps, outcome=out, outputs=<a href="#def-_outputs_snapshot" title="_outputs_snapshot in new/driver.py">_outputs_snapshot</a>(),</span>
+<span class="line" id="L248"><span class="ln">248</span>                             state=a.state.copy())</span>
+<span class="line" id="L249"><span class="ln">249</span>        <a href="#def-_outputs_restore" title="_outputs_restore in new/driver.py">_outputs_restore</a>(snap)</span>
+<span class="line" id="L250"><span class="ln">250</span>        self.storage.<a href="../../yrec-map/new/bridge.py.html#def-PyrecStorage.bind" title="PyrecStorage.bind in new/bridge.py">bind</a>(b)</span>
+<span class="line" id="L251"><span class="ln">251</span>        return b</span></pre></details>
+</section>
+<section class='def' id='def-YRECDriver._compare'><h3><span class='kind'>method</span>YRECDriver._compare</h3>
+<p class='muted'>lines 253–268</p>
+<pre>def _compare(self, b: Model, outcome: str) -&gt; None:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver.run_kind'>YRECDriver.run_kind</a> ×2</li>
+</ul>
+<details><summary>External calls (8)</summary><p><code>b.state.differences</code>, <code>f.write</code> ×3, <code>mine.get</code>, <code>open</code>, <code>os.environ.get</code>, <code>os.path.join</code>, <code>set</code> ×2, <code>sorted</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_outputs_snapshot' title='_outputs_snapshot in new/driver.py'>_outputs_snapshot</a><a class='at' href='#L255' title='the call, line 255'>255</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L253"><span class="ln">253</span>    def _compare(self, b: Model, outcome: str) -&gt; None:</span>
+<span class="line" id="L254"><span class="ln">254</span>        p, self._pending = self._pending, None</span>
+<span class="line" id="L255"><span class="ln">255</span>        mine = <a href="#def-_outputs_snapshot" title="_outputs_snapshot in new/driver.py">_outputs_snapshot</a>()</span>
+<span class="line" id="L256"><span class="ln">256</span>        files = sorted(set(p[&#x27;outputs&#x27;]) | set(mine))</span>
+<span class="line" id="L257"><span class="ln">257</span>        differ = [f for f in files if p[&#x27;outputs&#x27;].get(f) != mine.get(f)]</span>
+<span class="line" id="L258"><span class="ln">258</span>        fields = b.state.differences(p[&#x27;state&#x27;])</span>
+<span class="line" id="L259"><span class="ln">259</span>        same_step = self.steps == p[&#x27;steps&#x27;] and outcome == p[&#x27;outcome&#x27;]</span>
+<span class="line" id="L260"><span class="ln">260</span>        verdict = &#x27;IDENTICAL&#x27; if not differ and not fields and same_step else &#x27;DIFFERENT&#x27;</span>
+<span class="line" id="L261"><span class="ln">261</span>        root = os.environ.get(&quot;YREC_OUTPUT&quot;, &quot;.&quot;)</span>
+<span class="line" id="L262"><span class="ln">262</span>        with open(os.path.join(root, &quot;copytest.txt&quot;), &quot;a&quot;) as f:</span>
+<span class="line" id="L263"><span class="ln">263</span>            f.write(f&quot;copied after step {p[&#x27;at&#x27;]}; original ran to step {p[&#x27;steps&#x27;]} ({p[&#x27;outcome&#x27;]}); copy at &quot;</span>
+<span class="line" id="L264"><span class="ln">264</span>                    f&quot;step {self.steps} ({outcome}): {verdict}\n&quot;)</span>
+<span class="line" id="L265"><span class="ln">265</span>            if differ:</span>
+<span class="line" id="L266"><span class="ln">266</span>                f.write(f&quot;  output files differing: {differ}\n&quot;)</span>
+<span class="line" id="L267"><span class="ln">267</span>            if fields:</span>
+<span class="line" id="L268"><span class="ln">268</span>                f.write(f&quot;  State fields differing: {fields}\n&quot;)</span></pre></details>
+</section>
+<section class='def' id='def-_out_files'><h3><span id="L269"></span><span id="L270"></span><span id="L271"></span><span id="L272"></span><span class='kind'>function</span>_out_files</h3>
+<p class='muted'>lines 273–278</p>
+<pre>def _out_files(root: str) -&gt; list[str]:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_outputs_restore'>_outputs_restore</a></li>
+<li><a href='#def-_outputs_snapshot'>_outputs_snapshot</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>os.path.join</code>, <code>os.walk</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L273"><span class="ln">273</span>def _out_files(root: str) -&gt; list[str]:</span>
+<span class="line" id="L274"><span class="ln">274</span>    out = []</span>
+<span class="line" id="L275"><span class="ln">275</span>    for d, dirs, names in os.walk(root):</span>
+<span class="line" id="L276"><span class="ln">276</span>        dirs[:] = [x for x in dirs if x != &quot;start&quot;]</span>
+<span class="line" id="L277"><span class="ln">277</span>        out += [os.path.join(d, n) for n in names if n not in (&quot;copytest.txt&quot;, &quot;diag.txt&quot;, &quot;status.txt&quot;, &quot;probe.log&quot;)]</span>
+<span class="line" id="L278"><span class="ln">278</span>    return out</span></pre></details>
+</section>
+<section class='def' id='def-_outputs_snapshot'><h3><span id="L279"></span><span id="L280"></span><span class='kind'>function</span>_outputs_snapshot</h3>
+<p class='muted'>lines 281–291</p>
+<pre>def _outputs_snapshot() -&gt; dict:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Every output file&#x27;s bytes (the run&#x27;s folder, YREC_OUTPUT, without the start models) and each open unit&#x27;s
+position; the screen (stdout.txt) included.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver._compare'>YRECDriver._compare</a></li>
+<li><a href='#def-YRECDriver._copy'>YRECDriver._copy</a> ×2</li>
+</ul>
+<details><summary>External calls (8)</summary><p><code>f.flush</code>, <code>f.tell</code>, <code>io.iounits_mod._units.items</code>, <code>io.iounits_mod._units.values</code>, <code>open</code>, <code>os.environ.get</code>, <code>sys.stderr.flush</code>, <code>sys.stdout.flush</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_out_files' title='_out_files in new/driver.py'>_out_files</a><a class='at' href='#L289' title='the call, line 289'>289</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L281"><span class="ln">281</span>def _outputs_snapshot() -&gt; dict:</span>
+<span class="line" id="L282"><span class="ln">282</span>    &quot;&quot;&quot;Every output file&#x27;s bytes (the run&#x27;s folder, YREC_OUTPUT, without the start models) and each open unit&#x27;s</span>
+<span class="line" id="L283"><span class="ln">283</span>    position; the screen (stdout.txt) included.&quot;&quot;&quot;</span>
+<span class="line" id="L284"><span class="ln">284</span>    sys.stdout.flush()</span>
+<span class="line" id="L285"><span class="ln">285</span>    sys.stderr.flush()</span>
+<span class="line" id="L286"><span class="ln">286</span>    for f in io._units.values():</span>
+<span class="line" id="L287"><span class="ln">287</span>        f.flush()</span>
+<span class="line" id="L288"><span class="ln">288</span>    root = os.environ.get(&quot;YREC_OUTPUT&quot;, &quot;.&quot;)</span>
+<span class="line" id="L289"><span class="ln">289</span>    snap = {p: open(p, &quot;rb&quot;).read() for p in <a href="#def-_out_files" title="_out_files in new/driver.py">_out_files</a>(root)}</span>
+<span class="line" id="L290"><span class="ln">290</span>    snap[&quot;&lt;units&gt;&quot;] = {u: (f.name, f.tell()) for u, f in io._units.items()}</span>
+<span class="line" id="L291"><span class="ln">291</span>    return snap</span></pre></details>
+</section>
+<section class='def' id='def-_outputs_restore'><h3><span id="L292"></span><span id="L293"></span><span class='kind'>function</span>_outputs_restore</h3>
+<p class='muted'>lines 294–318</p>
+<pre>def _outputs_restore(snap: dict) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The output files as they were at the snapshot, the units at their positions, the screen&#x27;s offset too.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/iounits_mod.f.html'>iounits_mod.close</a> <span class='muted'>(iounits_mod.f)</span></li>
+</ul>
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-YRECDriver._copy'>YRECDriver._copy</a></li>
+</ul>
+<details><summary>External calls (15)</summary><p><code>builtins.open</code>, <code>f.truncate</code>, <code>f.write</code>, <code>len</code>, <code>list</code>, <code>open</code>, <code>os.environ.get</code>, <code>os.lseek</code>, <code>os.path.basename</code>, <code>os.path.exists</code>, <code>os.remove</code>, <code>snap.items</code>, <code>sys.stderr.flush</code>, <code>sys.stdout.flush</code>, <code>units.items</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_out_files' title='_out_files in new/driver.py'>_out_files</a><a class='at' href='#L304' title='the call, line 304'>304</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L294"><span class="ln">294</span>def _outputs_restore(snap: dict) -&gt; None:</span>
+<span class="line" id="L295"><span class="ln">295</span>    &quot;&quot;&quot;The output files as they were at the snapshot, the units at their positions, the screen&#x27;s offset too.&quot;&quot;&quot;</span>
+<span class="line" id="L296"><span class="ln">296</span>    import builtins</span>
+<span class="line" id="L297"><span class="ln">297</span>    sys.stdout.flush()</span>
+<span class="line" id="L298"><span class="ln">298</span>    sys.stderr.flush()</span>
+<span class="line" id="L299"><span class="ln">299</span>    root = os.environ.get(&quot;YREC_OUTPUT&quot;, &quot;.&quot;)</span>
+<span class="line" id="L300"><span class="ln">300</span>    units = snap[&quot;&lt;units&gt;&quot;]</span>
+<span class="line" id="L301"><span class="ln">301</span>    for u in list(io._units):</span>
+<span class="line" id="L302"><span class="ln">302</span>        if u not in units or io._units[u].name != units[u][0]:</span>
+<span class="line" id="L303"><span class="ln">303</span>            io.close(u)</span>
+<span class="line" id="L304"><span class="ln">304</span>    for p in <a href="#def-_out_files" title="_out_files in new/driver.py">_out_files</a>(root):</span>
+<span class="line" id="L305"><span class="ln">305</span>        if p not in snap:</span>
+<span class="line" id="L306"><span class="ln">306</span>            os.remove(p)</span>
+<span class="line" id="L307"><span class="ln">307</span>    for p, data in snap.items():</span>
+<span class="line" id="L308"><span class="ln">308</span>        if p == &quot;&lt;units&gt;&quot;:</span>
+<span class="line" id="L309"><span class="ln">309</span>            continue</span>
+<span class="line" id="L310"><span class="ln">310</span>        with open(p, &quot;r+b&quot; if os.path.exists(p) else &quot;wb&quot;) as f:</span>
+<span class="line" id="L311"><span class="ln">311</span>            f.write(data)</span>
+<span class="line" id="L312"><span class="ln">312</span>            f.truncate()</span>
+<span class="line" id="L313"><span class="ln">313</span>        if os.path.basename(p) == &quot;stdout.txt&quot;:</span>
+<span class="line" id="L314"><span class="ln">314</span>            os.lseek(1, len(data), os.SEEK_SET)</span>
+<span class="line" id="L315"><span class="ln">315</span>    for u, (name, pos) in units.items():</span>
+<span class="line" id="L316"><span class="ln">316</span>        if u not in io._units:</span>
+<span class="line" id="L317"><span class="ln">317</span>            io._units[u] = builtins.open(name, &quot;r+&quot;)</span>
+<span class="line" id="L318"><span class="ln">318</span>        io._units[u].seek(pos)</span></pre></details>
+</section>
+</main></body></html>

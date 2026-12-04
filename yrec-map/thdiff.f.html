@@ -2,7 +2,7 @@
 <header class='top'><img class='logo' src='../logo.svg' alt=''><a href='../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ thdiff.f</span><a class='gl-link' href='../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#purpose'>Purpose</a></li><li><a href='#how-it-fits'>How it fits</a></li><li><a href='#method'>The method</a></li><li><a href='#bugs'>Suspected bugs, checked by running the code</a><ol><li><a href='#b1'>1. No check of the array sizes</a></li></ol></li><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-THDIFF'>THDIFF</a></li></ol></li><li><a href='#change-log'>Change log</a></li></ol></nav><main class='textcol'>
 <h1>thdiff.f</h1>
 <p class='muted'>299 lines · 1 definitions · <a href='https://github.com/yreclab/yrec/blob/7be4133/src/thdiff.f'>on GitHub (7be4133)</a></p>
-<p><strong>Python version</strong>: <code>thdiff.py</code>, 184 lines, on the right (switch to Python above the code).</p>
+<p><strong>Python version</strong>: <code>thdiff.py</code>, 196 lines, on the right (switch to Python above the code).</p>
 <h2 id='purpose'>Purpose</h2>
 <div class='notes'><p><code>THDIFF</code> solves Burgers' equations for the diffusion of the species in a fully ionised plasma, and returns the diffusion coefficients. Its header: the routine was written by Anne A. Thoul (Institute for Advanced Study), see Thoul et al. (<a href="https://ui.adsabs.harvard.edu/abs/1994ApJ...421..828T">1994</a>, ApJ 421, 828); <code>LUDCMP</code> and <code>LUBKSB</code> are from Numerical Recipes.</p></div>
 <h2 id='how-it-fits'>How it fits</h2>
@@ -369,189 +369,201 @@
 <span class="line" id="L297"><span class="ln">297</span><span class='lt'>      </span><span class='lr'>      </span><span class='hk'>RETURN</span></span>
 <span class="line" id="L298"><span class="ln">298</span></span>
 <span class="line" id="L299"><span class="ln">299</span><span class='lt'>      </span><span class='lr'>      </span><span class='hk'>END</span></span></pre></div><div class='pane p'><pre class='src'><span class="line" id="P1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;Python version of thdiff.f (YREC 7be4133): Burgers&#x27; equations for the</span></span>
-<span class="line" id="P2"><span class="ln">2</span><span class='hs'>diffusion of the species in a fully ionised plasma (Thoul et al. 1994).&quot;&quot;&quot;</span></span>
+<span class="line" id="P2"><span class="ln">2</span><span class='hs'>diffusion of the species in a fully ionised plasma (Thoul et al. 1994).</span></span>
 <span class="line" id="P3"><span class="ln">3</span></span>
-<span class="line" id="P4"><span class="ln">4</span><span class='hk'>import</span> math</span>
-<span class="line" id="P5"><span class="ln">5</span></span>
-<span class="line" id="P6"><span class="ln">6</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
-<span class="line" id="P7"><span class="ln">7</span></span>
-<span class="line" id="P8"><span class="ln">8</span><span class='hk'>from</span> pyrec.lubksb <span class='hk'>import</span> lubksb</span>
-<span class="line" id="P9"><span class="ln">9</span><span class='hk'>from</span> pyrec.ludcmp <span class='hk'>import</span> ludcmp</span>
+<span class="line" id="P4"><span class="ln">4</span><span class='hs'>Functions</span></span>
+<span class="line" id="P5"><span class="ln">5</span><span class='hs'>---------</span></span>
+<span class="line" id="P6"><span class="ln">6</span><span class='hs'>thdiff : The routine (THDIFF); with Numba, compiled from the same source as `_thdiff_nb` (calling the kernels of</span></span>
+<span class="line" id="P7"><span class="ln">7</span><span class='hs'>    ludcmp and lubksb), which microdiff_cod.py&#x27;s kernel calls (Nov 20, 2026).</span></span>
+<span class="line" id="P8"><span class="ln">8</span></span>
+<span class="line" id="P9"><span class="ln">9</span><span class='hs'>&quot;&quot;&quot;</span></span>
 <span class="line" id="P10"><span class="ln">10</span></span>
-<span class="line" id="P11"><span class="ln">11</span>MMAX = <span class='hn'>20</span></span>
-<span class="line" id="P12"><span class="ln">12</span>NMAX = <span class='hn'>42</span></span>
-<span class="line" id="P13"><span class="ln">13</span></span>
+<span class="line" id="P11"><span class="ln">11</span><span class='hk'>import</span> math</span>
+<span class="line" id="P12"><span class="ln">12</span></span>
+<span class="line" id="P13"><span class="ln">13</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
 <span class="line" id="P14"><span class="ln">14</span></span>
-<span class="line" id="P15"><span class="ln">15</span><span class='hk'>def</span> thdiff(m: <span class='hb'>int</span>, a: np.ndarray, z: np.ndarray, x: np.ndarray, cl: np.ndarray, ap: np.ndarray, at: np.ndarray,</span>
-<span class="line" id="P16"><span class="ln">16</span>           ax: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
-<span class="line" id="P17"><span class="ln">17</span>    <span class='hs'>&quot;&quot;&quot;Solve Burgers&#x27; equations (Thoul, Bahcall &amp; Loeb 1994) for the</span></span>
-<span class="line" id="P18"><span class="ln">18</span><span class='hs'>    coefficients of the pressure, temperature and concentration gradients</span></span>
-<span class="line" id="P19"><span class="ln">19</span><span class='hs'>    in each species&#x27; diffusion velocity.</span></span>
-<span class="line" id="P20"><span class="ln">20</span></span>
-<span class="line" id="P21"><span class="ln">21</span><span class='hs'>    Translates: thdiff.f#THDIFF (7be4133)</span></span>
+<span class="line" id="P15"><span class="ln">15</span><span class='hk'>from</span> pyrec <span class='hk'>import</span> accel</span>
+<span class="line" id="P16"><span class="ln">16</span><span class='hk'>from</span> pyrec.lubksb <span class='hk'>import</span> _lubksb_nb, lubksb</span>
+<span class="line" id="P17"><span class="ln">17</span><span class='hk'>from</span> pyrec.ludcmp <span class='hk'>import</span> _ludcmp_nb, ludcmp</span>
+<span class="line" id="P18"><span class="ln">18</span></span>
+<span class="line" id="P19"><span class="ln">19</span>MMAX = <span class='hn'>20</span></span>
+<span class="line" id="P20"><span class="ln">20</span>NMAX = <span class='hn'>42</span></span>
+<span class="line" id="P21"><span class="ln">21</span></span>
 <span class="line" id="P22"><span class="ln">22</span></span>
-<span class="line" id="P23"><span class="ln">23</span><span class='hs'>    Arguments: m, the number of species (1 hydrogen, 2 helium, 3..m-1 heavy</span></span>
-<span class="line" id="P24"><span class="ln">24</span><span class='hs'>    elements, m the electrons); a, z, x, their atomic masses, charges and</span></span>
-<span class="line" id="P25"><span class="ln">25</span><span class='hs'>    mass fractions (index 0 unused); cl[s, t], the Coulomb logarithms; ap,</span></span>
-<span class="line" id="P26"><span class="ln">26</span><span class='hs'>    at and ax[s, t], set in place. x[m] is overwritten with the electrons&#x27;</span></span>
-<span class="line" id="P27"><span class="ln">27</span><span class='hs'>    mass fraction. None is returned.</span></span>
+<span class="line" id="P23"><span class="ln">23</span><span class='hk'>def</span> thdiff(m: <span class='hb'>int</span>, a: np.ndarray, z: np.ndarray, x: np.ndarray, cl: np.ndarray, ap: np.ndarray, at: np.ndarray,</span>
+<span class="line" id="P24"><span class="ln">24</span>           ax: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="P25"><span class="ln">25</span>    <span class='hs'>&quot;&quot;&quot;Solve Burgers&#x27; equations (Thoul, Bahcall &amp; Loeb 1994) for the</span></span>
+<span class="line" id="P26"><span class="ln">26</span><span class='hs'>    coefficients of the pressure, temperature and concentration gradients</span></span>
+<span class="line" id="P27"><span class="ln">27</span><span class='hs'>    in each species&#x27; diffusion velocity.</span></span>
 <span class="line" id="P28"><span class="ln">28</span></span>
-<span class="line" id="P29"><span class="ln">29</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="P29"><span class="ln">29</span><span class='hs'>    Translates: thdiff.f#THDIFF (7be4133)</span></span>
 <span class="line" id="P30"><span class="ln">30</span></span>
-<span class="line" id="P31"><span class="ln">31</span>    <span class='hc'># Work arrays (<a class='fl' href='#L48-L56'>Fortran lines 48–56</a>).</span></span>
-<span class="line" id="P32"><span class="ln">32</span>    <span class='hc'># Suspected bug (see the page): no check that m &lt;= MMAX.</span></span>
-<span class="line" id="P33"><span class="ln">33</span>    indx = np.zeros(NMAX + <span class='hn'>1</span>, dtype=<span class='hb'>int</span>)</span>
-<span class="line" id="P34"><span class="ln">34</span>    c = np.zeros(MMAX + <span class='hn'>1</span>)</span>
-<span class="line" id="P35"><span class="ln">35</span>    xx = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P36"><span class="ln">36</span>    y = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P37"><span class="ln">37</span>    yy = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P38"><span class="ln">38</span>    k = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P39"><span class="ln">39</span>    nu = np.zeros(NMAX + <span class='hn'>1</span>)</span>
-<span class="line" id="P40"><span class="ln">40</span>    alpha = np.zeros(NMAX + <span class='hn'>1</span>)</span>
-<span class="line" id="P41"><span class="ln">41</span>    gamma = np.zeros((NMAX + <span class='hn'>1</span>, NMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P42"><span class="ln">42</span>    delta = np.zeros((NMAX + <span class='hn'>1</span>, NMAX + <span class='hn'>1</span>))</span>
-<span class="line" id="P43"><span class="ln">43</span>    ga = np.zeros(NMAX + <span class='hn'>1</span>)</span>
-<span class="line" id="P44"><span class="ln">44</span></span>
-<span class="line" id="P45"><span class="ln">45</span>    <span class='hc'># Initialize parameters; concentrations, normalised to the electrons</span></span>
-<span class="line" id="P46"><span class="ln">46</span>    <span class='hc'># (<a class='fl' href='#L69-L95'>Fortran lines 69–95</a>).</span></span>
-<span class="line" id="P47"><span class="ln">47</span>    ko = <span class='hn'>2.0</span></span>
-<span class="line" id="P48"><span class="ln">48</span>    n = <span class='hn'>2</span> * m + <span class='hn'>2</span></span>
-<span class="line" id="P49"><span class="ln">49</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P50"><span class="ln">50</span>        c[i] = <span class='hn'>0.0</span></span>
-<span class="line" id="P51"><span class="ln">51</span>    cc = <span class='hn'>0.0</span></span>
-<span class="line" id="P52"><span class="ln">52</span>    ac = <span class='hn'>0.0</span></span>
-<span class="line" id="P53"><span class="ln">53</span>    temp = <span class='hn'>0.0</span></span>
-<span class="line" id="P54"><span class="ln">54</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m):</span>
-<span class="line" id="P55"><span class="ln">55</span>        temp = temp + z[i] * x[i] / a[i]</span>
-<span class="line" id="P56"><span class="ln">56</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m):</span>
-<span class="line" id="P57"><span class="ln">57</span>        c[i] = x[i] / a[i] / temp</span>
-<span class="line" id="P58"><span class="ln">58</span>    c[m] = <span class='hn'>1.0</span></span>
-<span class="line" id="P59"><span class="ln">59</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P60"><span class="ln">60</span>        cc = cc + c[i]</span>
-<span class="line" id="P61"><span class="ln">61</span>        ac = ac + a[i] * c[i]</span>
-<span class="line" id="P62"><span class="ln">62</span></span>
-<span class="line" id="P63"><span class="ln">63</span>    <span class='hc'># The electrons&#x27; mass fraction, written into the caller&#x27;s x[m] (Fortran</span></span>
-<span class="line" id="P64"><span class="ln">64</span>    <span class='hc'># <a class='fl' href='#L97-L99'>lines 97–99</a>).</span></span>
-<span class="line" id="P65"><span class="ln">65</span>    x[m] = a[m] / ac</span>
-<span class="line" id="P66"><span class="ln">66</span></span>
-<span class="line" id="P67"><span class="ln">67</span>    <span class='hc'># Mass ratios and collision coefficients (<a class='fl' href='#L101-L116'>Fortran lines 101–116</a>).</span></span>
-<span class="line" id="P68"><span class="ln">68</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P69"><span class="ln">69</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P70"><span class="ln">70</span>            xx[i, j] = a[j] / (a[i] + a[j])</span>
-<span class="line" id="P71"><span class="ln">71</span>            y[i, j] = a[i] / (a[i] + a[j])</span>
-<span class="line" id="P72"><span class="ln">72</span>            yy[i, j] = <span class='hn'>3.0</span> * y[i, j] + <span class='hn'>1.3</span> * xx[i, j] * a[j] / a[i]</span>
-<span class="line" id="P73"><span class="ln">73</span>            k[i, j] = (<span class='hn'>1.0</span> * cl[i, j]</span>
-<span class="line" id="P74"><span class="ln">74</span>                       * math.sqrt(a[i] * a[j] / (a[i] + a[j])) * c[i] * c[j]</span>
-<span class="line" id="P75"><span class="ln">75</span>                       * z[i]**<span class='hn'>2</span> * z[j]**<span class='hn'>2</span>)</span>
-<span class="line" id="P76"><span class="ln">76</span></span>
-<span class="line" id="P77"><span class="ln">77</span>    <span class='hc'># Right-hand sides: alpha (pressure), nu (temperature), gamma</span></span>
-<span class="line" id="P78"><span class="ln">78</span>    <span class='hc'># (concentrations) (<a class='fl' href='#L118-L164'>Fortran lines 118–164</a>).</span></span>
-<span class="line" id="P79"><span class="ln">79</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P80"><span class="ln">80</span>        alpha[i] = c[i] / cc</span>
-<span class="line" id="P81"><span class="ln">81</span>        nu[i] = <span class='hn'>0.0</span></span>
-<span class="line" id="P82"><span class="ln">82</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P83"><span class="ln">83</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P84"><span class="ln">84</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P85"><span class="ln">85</span>            <span class='hk'>if</span> j != <span class='hn'>2</span> <span class='hk'>and</span> j != m:</span>
-<span class="line" id="P86"><span class="ln">86</span>                gamma[i, j] = -c[j] / cc + c[<span class='hn'>2</span>] / cc * z[j] * c[j] / z[<span class='hn'>2</span>] / c[<span class='hn'>2</span>]</span>
-<span class="line" id="P87"><span class="ln">87</span>                <span class='hk'>if</span> j == i:</span>
-<span class="line" id="P88"><span class="ln">88</span>                    gamma[i, j] = gamma[i, j] + <span class='hn'>1.0</span></span>
-<span class="line" id="P89"><span class="ln">89</span>                <span class='hk'>if</span> i == <span class='hn'>2</span>:</span>
-<span class="line" id="P90"><span class="ln">90</span>                    gamma[i, j] = gamma[i, j] - z[j] * c[j] / z[<span class='hn'>2</span>] / c[<span class='hn'>2</span>]</span>
-<span class="line" id="P91"><span class="ln">91</span>                gamma[i, j] = gamma[i, j] * c[i] / cc</span>
-<span class="line" id="P92"><span class="ln">92</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P93"><span class="ln">93</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P94"><span class="ln">94</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
-<span class="line" id="P95"><span class="ln">95</span>        alpha[i] = <span class='hn'>0.0</span></span>
-<span class="line" id="P96"><span class="ln">96</span>        nu[i] = <span class='hn'>2.5</span> * c[i - m] / cc</span>
-<span class="line" id="P97"><span class="ln">97</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P98"><span class="ln">98</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P99"><span class="ln">99</span>    alpha[n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
-<span class="line" id="P100"><span class="ln">100</span>    nu[n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
-<span class="line" id="P101"><span class="ln">101</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P102"><span class="ln">102</span>        gamma[n - <span class='hn'>1</span>, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P103"><span class="ln">103</span>    alpha[n] = <span class='hn'>0.0</span></span>
-<span class="line" id="P104"><span class="ln">104</span>    nu[n] = <span class='hn'>0.0</span></span>
-<span class="line" id="P105"><span class="ln">105</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P106"><span class="ln">106</span>        gamma[n, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P107"><span class="ln">107</span></span>
-<span class="line" id="P108"><span class="ln">108</span>    <span class='hc'># The matrix delta (<a class='fl' href='#L166-L246'>Fortran lines 166–246</a>).</span></span>
-<span class="line" id="P109"><span class="ln">109</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P110"><span class="ln">110</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P111"><span class="ln">111</span>            delta[i, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P112"><span class="ln">112</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># momentum equations</span></span>
-<span class="line" id="P113"><span class="ln">113</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P114"><span class="ln">114</span>            <span class='hk'>if</span> j == i:</span>
-<span class="line" id="P115"><span class="ln">115</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P116"><span class="ln">116</span>                    <span class='hk'>if</span> l != i:</span>
-<span class="line" id="P117"><span class="ln">117</span>                        delta[i, j] = delta[i, j] - k[i, l]</span>
-<span class="line" id="P118"><span class="ln">118</span>            <span class='hk'>else</span>:</span>
-<span class="line" id="P119"><span class="ln">119</span>                delta[i, j] = k[i, j]</span>
-<span class="line" id="P120"><span class="ln">120</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
-<span class="line" id="P121"><span class="ln">121</span>            <span class='hk'>if</span> j - m == i:</span>
-<span class="line" id="P122"><span class="ln">122</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P123"><span class="ln">123</span>                    <span class='hk'>if</span> l != i:</span>
-<span class="line" id="P124"><span class="ln">124</span>                        delta[i, j] = delta[i, j] + <span class='hn'>0.6</span> * xx[i, l] * k[i, l]</span>
-<span class="line" id="P125"><span class="ln">125</span>            <span class='hk'>else</span>:</span>
-<span class="line" id="P126"><span class="ln">126</span>                delta[i, j] = -<span class='hn'>0.6</span> * y[i, j - m] * k[i, j - m]</span>
-<span class="line" id="P127"><span class="ln">127</span>        delta[i, n - <span class='hn'>1</span>] = c[i] * z[i]</span>
-<span class="line" id="P128"><span class="ln">128</span>        delta[i, n] = -c[i] * a[i]</span>
-<span class="line" id="P129"><span class="ln">129</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):        <span class='hc'># heat-flow equations</span></span>
-<span class="line" id="P130"><span class="ln">130</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P131"><span class="ln">131</span>            <span class='hk'>if</span> j == i - m:</span>
-<span class="line" id="P132"><span class="ln">132</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P133"><span class="ln">133</span>                    <span class='hk'>if</span> l != i - m:</span>
-<span class="line" id="P134"><span class="ln">134</span>                        delta[i, j] = delta[i, j] + <span class='hn'>1.5</span> * xx[i - m, l] * k[i - m, l]</span>
-<span class="line" id="P135"><span class="ln">135</span>            <span class='hk'>else</span>:</span>
-<span class="line" id="P136"><span class="ln">136</span>                delta[i, j] = -<span class='hn'>1.5</span> * xx[i - m, j] * k[i - m, j]</span>
-<span class="line" id="P137"><span class="ln">137</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
-<span class="line" id="P138"><span class="ln">138</span>            <span class='hk'>if</span> j - m == i - m:</span>
-<span class="line" id="P139"><span class="ln">139</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P140"><span class="ln">140</span>                    <span class='hk'>if</span> l != i - m:</span>
-<span class="line" id="P141"><span class="ln">141</span>                        delta[i, j] = (delta[i, j] - y[i - m, l] * k[i - m, l]</span>
-<span class="line" id="P142"><span class="ln">142</span>                                       * (<span class='hn'>1.6</span> * xx[i - m, l] + yy[i - m, l]))</span>
-<span class="line" id="P143"><span class="ln">143</span>                delta[i, j] = delta[i, j] - <span class='hn'>0.8</span> * k[i - m, i - m]</span>
+<span class="line" id="P31"><span class="ln">31</span><span class='hs'>    Arguments: m, the number of species (1 hydrogen, 2 helium, 3..m-1 heavy</span></span>
+<span class="line" id="P32"><span class="ln">32</span><span class='hs'>    elements, m the electrons); a, z, x, their atomic masses, charges and</span></span>
+<span class="line" id="P33"><span class="ln">33</span><span class='hs'>    mass fractions (index 0 unused); cl[s, t], the Coulomb logarithms; ap,</span></span>
+<span class="line" id="P34"><span class="ln">34</span><span class='hs'>    at and ax[s, t], set in place. x[m] is overwritten with the electrons&#x27;</span></span>
+<span class="line" id="P35"><span class="ln">35</span><span class='hs'>    mass fraction. None is returned.</span></span>
+<span class="line" id="P36"><span class="ln">36</span></span>
+<span class="line" id="P37"><span class="ln">37</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="P38"><span class="ln">38</span></span>
+<span class="line" id="P39"><span class="ln">39</span>    <span class='hc'># Work arrays (<a class='fl' href='#L48-L56'>Fortran lines 48–56</a>).</span></span>
+<span class="line" id="P40"><span class="ln">40</span>    <span class='hc'># Suspected bug (see the page): no check that m &lt;= MMAX.</span></span>
+<span class="line" id="P41"><span class="ln">41</span>    indx = np.zeros(NMAX + <span class='hn'>1</span>, dtype=np.int64)</span>
+<span class="line" id="P42"><span class="ln">42</span>    c = np.zeros(MMAX + <span class='hn'>1</span>)</span>
+<span class="line" id="P43"><span class="ln">43</span>    xx = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P44"><span class="ln">44</span>    y = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P45"><span class="ln">45</span>    yy = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P46"><span class="ln">46</span>    k = np.zeros((MMAX + <span class='hn'>1</span>, MMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P47"><span class="ln">47</span>    nu = np.zeros(NMAX + <span class='hn'>1</span>)</span>
+<span class="line" id="P48"><span class="ln">48</span>    alpha = np.zeros(NMAX + <span class='hn'>1</span>)</span>
+<span class="line" id="P49"><span class="ln">49</span>    gamma = np.zeros((NMAX + <span class='hn'>1</span>, NMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P50"><span class="ln">50</span>    delta = np.zeros((NMAX + <span class='hn'>1</span>, NMAX + <span class='hn'>1</span>))</span>
+<span class="line" id="P51"><span class="ln">51</span>    ga = np.zeros(NMAX + <span class='hn'>1</span>)</span>
+<span class="line" id="P52"><span class="ln">52</span></span>
+<span class="line" id="P53"><span class="ln">53</span>    <span class='hc'># Initialize parameters; concentrations, normalised to the electrons</span></span>
+<span class="line" id="P54"><span class="ln">54</span>    <span class='hc'># (<a class='fl' href='#L69-L95'>Fortran lines 69–95</a>).</span></span>
+<span class="line" id="P55"><span class="ln">55</span>    ko = <span class='hn'>2.0</span></span>
+<span class="line" id="P56"><span class="ln">56</span>    n = <span class='hn'>2</span> * m + <span class='hn'>2</span></span>
+<span class="line" id="P57"><span class="ln">57</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P58"><span class="ln">58</span>        c[i] = <span class='hn'>0.0</span></span>
+<span class="line" id="P59"><span class="ln">59</span>    cc = <span class='hn'>0.0</span></span>
+<span class="line" id="P60"><span class="ln">60</span>    ac = <span class='hn'>0.0</span></span>
+<span class="line" id="P61"><span class="ln">61</span>    temp = <span class='hn'>0.0</span></span>
+<span class="line" id="P62"><span class="ln">62</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m):</span>
+<span class="line" id="P63"><span class="ln">63</span>        temp = temp + z[i] * x[i] / a[i]</span>
+<span class="line" id="P64"><span class="ln">64</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m):</span>
+<span class="line" id="P65"><span class="ln">65</span>        c[i] = x[i] / a[i] / temp</span>
+<span class="line" id="P66"><span class="ln">66</span>    c[m] = <span class='hn'>1.0</span></span>
+<span class="line" id="P67"><span class="ln">67</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P68"><span class="ln">68</span>        cc = cc + c[i]</span>
+<span class="line" id="P69"><span class="ln">69</span>        ac = ac + a[i] * c[i]</span>
+<span class="line" id="P70"><span class="ln">70</span></span>
+<span class="line" id="P71"><span class="ln">71</span>    <span class='hc'># The electrons&#x27; mass fraction, written into the caller&#x27;s x[m] (Fortran</span></span>
+<span class="line" id="P72"><span class="ln">72</span>    <span class='hc'># <a class='fl' href='#L97-L99'>lines 97–99</a>).</span></span>
+<span class="line" id="P73"><span class="ln">73</span>    x[m] = a[m] / ac</span>
+<span class="line" id="P74"><span class="ln">74</span></span>
+<span class="line" id="P75"><span class="ln">75</span>    <span class='hc'># Mass ratios and collision coefficients (<a class='fl' href='#L101-L116'>Fortran lines 101–116</a>).</span></span>
+<span class="line" id="P76"><span class="ln">76</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P77"><span class="ln">77</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P78"><span class="ln">78</span>            xx[i, j] = a[j] / (a[i] + a[j])</span>
+<span class="line" id="P79"><span class="ln">79</span>            y[i, j] = a[i] / (a[i] + a[j])</span>
+<span class="line" id="P80"><span class="ln">80</span>            yy[i, j] = <span class='hn'>3.0</span> * y[i, j] + <span class='hn'>1.3</span> * xx[i, j] * a[j] / a[i]</span>
+<span class="line" id="P81"><span class="ln">81</span>            <span class='hc'># Z(I)**2 as gfortran computes it, z*z (README, Values; precheck, Nov 20, 2026).</span></span>
+<span class="line" id="P82"><span class="ln">82</span>            k[i, j] = (<span class='hn'>1.0</span> * cl[i, j]</span>
+<span class="line" id="P83"><span class="ln">83</span>                       * math.sqrt(a[i] * a[j] / (a[i] + a[j])) * c[i] * c[j]</span>
+<span class="line" id="P84"><span class="ln">84</span>                       * (z[i] * z[i]) * (z[j] * z[j]))</span>
+<span class="line" id="P85"><span class="ln">85</span></span>
+<span class="line" id="P86"><span class="ln">86</span>    <span class='hc'># Right-hand sides: alpha (pressure), nu (temperature), gamma</span></span>
+<span class="line" id="P87"><span class="ln">87</span>    <span class='hc'># (concentrations) (<a class='fl' href='#L118-L164'>Fortran lines 118–164</a>).</span></span>
+<span class="line" id="P88"><span class="ln">88</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P89"><span class="ln">89</span>        alpha[i] = c[i] / cc</span>
+<span class="line" id="P90"><span class="ln">90</span>        nu[i] = <span class='hn'>0.0</span></span>
+<span class="line" id="P91"><span class="ln">91</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P92"><span class="ln">92</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P93"><span class="ln">93</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P94"><span class="ln">94</span>            <span class='hk'>if</span> j != <span class='hn'>2</span> <span class='hk'>and</span> j != m:</span>
+<span class="line" id="P95"><span class="ln">95</span>                gamma[i, j] = -c[j] / cc + c[<span class='hn'>2</span>] / cc * z[j] * c[j] / z[<span class='hn'>2</span>] / c[<span class='hn'>2</span>]</span>
+<span class="line" id="P96"><span class="ln">96</span>                <span class='hk'>if</span> j == i:</span>
+<span class="line" id="P97"><span class="ln">97</span>                    gamma[i, j] = gamma[i, j] + <span class='hn'>1.0</span></span>
+<span class="line" id="P98"><span class="ln">98</span>                <span class='hk'>if</span> i == <span class='hn'>2</span>:</span>
+<span class="line" id="P99"><span class="ln">99</span>                    gamma[i, j] = gamma[i, j] - z[j] * c[j] / z[<span class='hn'>2</span>] / c[<span class='hn'>2</span>]</span>
+<span class="line" id="P100"><span class="ln">100</span>                gamma[i, j] = gamma[i, j] * c[i] / cc</span>
+<span class="line" id="P101"><span class="ln">101</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P102"><span class="ln">102</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P103"><span class="ln">103</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
+<span class="line" id="P104"><span class="ln">104</span>        alpha[i] = <span class='hn'>0.0</span></span>
+<span class="line" id="P105"><span class="ln">105</span>        nu[i] = <span class='hn'>2.5</span> * c[i - m] / cc</span>
+<span class="line" id="P106"><span class="ln">106</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P107"><span class="ln">107</span>            gamma[i, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P108"><span class="ln">108</span>    alpha[n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
+<span class="line" id="P109"><span class="ln">109</span>    nu[n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
+<span class="line" id="P110"><span class="ln">110</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P111"><span class="ln">111</span>        gamma[n - <span class='hn'>1</span>, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P112"><span class="ln">112</span>    alpha[n] = <span class='hn'>0.0</span></span>
+<span class="line" id="P113"><span class="ln">113</span>    nu[n] = <span class='hn'>0.0</span></span>
+<span class="line" id="P114"><span class="ln">114</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P115"><span class="ln">115</span>        gamma[n, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P116"><span class="ln">116</span></span>
+<span class="line" id="P117"><span class="ln">117</span>    <span class='hc'># The matrix delta (<a class='fl' href='#L166-L246'>Fortran lines 166–246</a>).</span></span>
+<span class="line" id="P118"><span class="ln">118</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P119"><span class="ln">119</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P120"><span class="ln">120</span>            delta[i, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P121"><span class="ln">121</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># momentum equations</span></span>
+<span class="line" id="P122"><span class="ln">122</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P123"><span class="ln">123</span>            <span class='hk'>if</span> j == i:</span>
+<span class="line" id="P124"><span class="ln">124</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P125"><span class="ln">125</span>                    <span class='hk'>if</span> l != i:</span>
+<span class="line" id="P126"><span class="ln">126</span>                        delta[i, j] = delta[i, j] - k[i, l]</span>
+<span class="line" id="P127"><span class="ln">127</span>            <span class='hk'>else</span>:</span>
+<span class="line" id="P128"><span class="ln">128</span>                delta[i, j] = k[i, j]</span>
+<span class="line" id="P129"><span class="ln">129</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
+<span class="line" id="P130"><span class="ln">130</span>            <span class='hk'>if</span> j - m == i:</span>
+<span class="line" id="P131"><span class="ln">131</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P132"><span class="ln">132</span>                    <span class='hk'>if</span> l != i:</span>
+<span class="line" id="P133"><span class="ln">133</span>                        delta[i, j] = delta[i, j] + <span class='hn'>0.6</span> * xx[i, l] * k[i, l]</span>
+<span class="line" id="P134"><span class="ln">134</span>            <span class='hk'>else</span>:</span>
+<span class="line" id="P135"><span class="ln">135</span>                delta[i, j] = -<span class='hn'>0.6</span> * y[i, j - m] * k[i, j - m]</span>
+<span class="line" id="P136"><span class="ln">136</span>        delta[i, n - <span class='hn'>1</span>] = c[i] * z[i]</span>
+<span class="line" id="P137"><span class="ln">137</span>        delta[i, n] = -c[i] * a[i]</span>
+<span class="line" id="P138"><span class="ln">138</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):        <span class='hc'># heat-flow equations</span></span>
+<span class="line" id="P139"><span class="ln">139</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P140"><span class="ln">140</span>            <span class='hk'>if</span> j == i - m:</span>
+<span class="line" id="P141"><span class="ln">141</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P142"><span class="ln">142</span>                    <span class='hk'>if</span> l != i - m:</span>
+<span class="line" id="P143"><span class="ln">143</span>                        delta[i, j] = delta[i, j] + <span class='hn'>1.5</span> * xx[i - m, l] * k[i - m, l]</span>
 <span class="line" id="P144"><span class="ln">144</span>            <span class='hk'>else</span>:</span>
-<span class="line" id="P145"><span class="ln">145</span>                delta[i, j] = (<span class='hn'>2.7</span> * k[i - m, j - m] * xx[i - m, j - m]</span>
-<span class="line" id="P146"><span class="ln">146</span>                               * y[i - m, j - m])</span>
-<span class="line" id="P147"><span class="ln">147</span>        delta[i, n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
-<span class="line" id="P148"><span class="ln">148</span>        delta[i, n] = <span class='hn'>0.0</span></span>
-<span class="line" id="P149"><span class="ln">149</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># current neutrality</span></span>
-<span class="line" id="P150"><span class="ln">150</span>        delta[n - <span class='hn'>1</span>, j] = c[j] * z[j]</span>
-<span class="line" id="P151"><span class="ln">151</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P152"><span class="ln">152</span>        delta[n - <span class='hn'>1</span>, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P153"><span class="ln">153</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># zero mass flow</span></span>
-<span class="line" id="P154"><span class="ln">154</span>        delta[n, j] = c[j] * a[j]</span>
-<span class="line" id="P155"><span class="ln">155</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P156"><span class="ln">156</span>        delta[n, j] = <span class='hn'>0.0</span></span>
-<span class="line" id="P157"><span class="ln">157</span></span>
-<span class="line" id="P158"><span class="ln">158</span>    <span class='hc'># Factorise once, solve for each right-hand side (Fortran lines</span></span>
-<span class="line" id="P159"><span class="ln">159</span>    <span class='hc'># 251–276).</span></span>
-<span class="line" id="P160"><span class="ln">160</span>    d = <span class='hn'>0.0</span></span>
-<span class="line" id="P161"><span class="ln">161</span>    d = ludcmp(delta, n, NMAX, indx, d)</span>
-<span class="line" id="P162"><span class="ln">162</span>    lubksb(delta, n, NMAX, indx, alpha)</span>
-<span class="line" id="P163"><span class="ln">163</span>    lubksb(delta, n, NMAX, indx, nu)</span>
-<span class="line" id="P164"><span class="ln">164</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P165"><span class="ln">165</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P166"><span class="ln">166</span>            ga[i] = gamma[i, j]</span>
-<span class="line" id="P167"><span class="ln">167</span>        lubksb(delta, n, NMAX, indx, ga)</span>
-<span class="line" id="P168"><span class="ln">168</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
-<span class="line" id="P169"><span class="ln">169</span>            gamma[i, j] = ga[i]</span>
-<span class="line" id="P170"><span class="ln">170</span></span>
-<span class="line" id="P171"><span class="ln">171</span>    <span class='hc'># The normalisation (<a class='fl' href='#L278-L286'>Fortran lines 278–286</a>).</span></span>
-<span class="line" id="P172"><span class="ln">172</span>    <span class='hc'># Question (see the page): the factor ko*ac*cc against the comment&#x27;s p/K0.</span></span>
-<span class="line" id="P173"><span class="ln">173</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P174"><span class="ln">174</span>        alpha[i] = alpha[i] * ko * ac * cc</span>
-<span class="line" id="P175"><span class="ln">175</span>        nu[i] = nu[i] * ko * ac * cc</span>
-<span class="line" id="P176"><span class="ln">176</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P177"><span class="ln">177</span>            gamma[i, j] = gamma[i, j] * ko * ac * cc</span>
-<span class="line" id="P178"><span class="ln">178</span></span>
-<span class="line" id="P179"><span class="ln">179</span>    <span class='hc'># The results (<a class='fl' href='#L288-L294'>Fortran lines 288–294</a>).</span></span>
-<span class="line" id="P180"><span class="ln">180</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P181"><span class="ln">181</span>        ap[i] = alpha[i]</span>
-<span class="line" id="P182"><span class="ln">182</span>        at[i] = nu[i]</span>
-<span class="line" id="P183"><span class="ln">183</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
-<span class="line" id="P184"><span class="ln">184</span>            ax[i, j] = gamma[i, j]</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+<span class="line" id="P145"><span class="ln">145</span>                delta[i, j] = -<span class='hn'>1.5</span> * xx[i - m, j] * k[i - m, j]</span>
+<span class="line" id="P146"><span class="ln">146</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n - <span class='hn'>1</span>):</span>
+<span class="line" id="P147"><span class="ln">147</span>            <span class='hk'>if</span> j - m == i - m:</span>
+<span class="line" id="P148"><span class="ln">148</span>                <span class='hk'>for</span> l <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P149"><span class="ln">149</span>                    <span class='hk'>if</span> l != i - m:</span>
+<span class="line" id="P150"><span class="ln">150</span>                        delta[i, j] = (delta[i, j] - y[i - m, l] * k[i - m, l]</span>
+<span class="line" id="P151"><span class="ln">151</span>                                       * (<span class='hn'>1.6</span> * xx[i - m, l] + yy[i - m, l]))</span>
+<span class="line" id="P152"><span class="ln">152</span>                delta[i, j] = delta[i, j] - <span class='hn'>0.8</span> * k[i - m, i - m]</span>
+<span class="line" id="P153"><span class="ln">153</span>            <span class='hk'>else</span>:</span>
+<span class="line" id="P154"><span class="ln">154</span>                delta[i, j] = (<span class='hn'>2.7</span> * k[i - m, j - m] * xx[i - m, j - m]</span>
+<span class="line" id="P155"><span class="ln">155</span>                               * y[i - m, j - m])</span>
+<span class="line" id="P156"><span class="ln">156</span>        delta[i, n - <span class='hn'>1</span>] = <span class='hn'>0.0</span></span>
+<span class="line" id="P157"><span class="ln">157</span>        delta[i, n] = <span class='hn'>0.0</span></span>
+<span class="line" id="P158"><span class="ln">158</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># current neutrality</span></span>
+<span class="line" id="P159"><span class="ln">159</span>        delta[n - <span class='hn'>1</span>, j] = c[j] * z[j]</span>
+<span class="line" id="P160"><span class="ln">160</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P161"><span class="ln">161</span>        delta[n - <span class='hn'>1</span>, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P162"><span class="ln">162</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):            <span class='hc'># zero mass flow</span></span>
+<span class="line" id="P163"><span class="ln">163</span>        delta[n, j] = c[j] * a[j]</span>
+<span class="line" id="P164"><span class="ln">164</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(m + <span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P165"><span class="ln">165</span>        delta[n, j] = <span class='hn'>0.0</span></span>
+<span class="line" id="P166"><span class="ln">166</span></span>
+<span class="line" id="P167"><span class="ln">167</span>    <span class='hc'># Factorise once, solve for each right-hand side (Fortran lines</span></span>
+<span class="line" id="P168"><span class="ln">168</span>    <span class='hc'># 251–276).</span></span>
+<span class="line" id="P169"><span class="ln">169</span>    d = <span class='hn'>0.0</span></span>
+<span class="line" id="P170"><span class="ln">170</span>    d = ludcmp(delta, n, NMAX, indx, d)</span>
+<span class="line" id="P171"><span class="ln">171</span>    lubksb(delta, n, NMAX, indx, alpha)</span>
+<span class="line" id="P172"><span class="ln">172</span>    lubksb(delta, n, NMAX, indx, nu)</span>
+<span class="line" id="P173"><span class="ln">173</span>    <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P174"><span class="ln">174</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P175"><span class="ln">175</span>            ga[i] = gamma[i, j]</span>
+<span class="line" id="P176"><span class="ln">176</span>        lubksb(delta, n, NMAX, indx, ga)</span>
+<span class="line" id="P177"><span class="ln">177</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, n + <span class='hn'>1</span>):</span>
+<span class="line" id="P178"><span class="ln">178</span>            gamma[i, j] = ga[i]</span>
+<span class="line" id="P179"><span class="ln">179</span></span>
+<span class="line" id="P180"><span class="ln">180</span>    <span class='hc'># The normalisation (<a class='fl' href='#L278-L286'>Fortran lines 278–286</a>).</span></span>
+<span class="line" id="P181"><span class="ln">181</span>    <span class='hc'># Question (see the page): the factor ko*ac*cc against the comment&#x27;s p/K0.</span></span>
+<span class="line" id="P182"><span class="ln">182</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P183"><span class="ln">183</span>        alpha[i] = alpha[i] * ko * ac * cc</span>
+<span class="line" id="P184"><span class="ln">184</span>        nu[i] = nu[i] * ko * ac * cc</span>
+<span class="line" id="P185"><span class="ln">185</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P186"><span class="ln">186</span>            gamma[i, j] = gamma[i, j] * ko * ac * cc</span>
+<span class="line" id="P187"><span class="ln">187</span></span>
+<span class="line" id="P188"><span class="ln">188</span>    <span class='hc'># The results (<a class='fl' href='#L288-L294'>Fortran lines 288–294</a>).</span></span>
+<span class="line" id="P189"><span class="ln">189</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P190"><span class="ln">190</span>        ap[i] = alpha[i]</span>
+<span class="line" id="P191"><span class="ln">191</span>        at[i] = nu[i]</span>
+<span class="line" id="P192"><span class="ln">192</span>        <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="P193"><span class="ln">193</span>            ax[i, j] = gamma[i, j]</span>
+<span class="line" id="P194"><span class="ln">194</span></span>
+<span class="line" id="P195"><span class="ln">195</span></span>
+<span class="line" id="P196"><span class="ln">196</span>_thdiff_nb = accel.njit_as(thdiff, ludcmp=_ludcmp_nb, lubksb=_lubksb_nb)</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
 function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
 var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
 set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
@@ -563,4 +575,5 @@ function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}functi
 col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
 col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
 col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
-})();</script></body></html>
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

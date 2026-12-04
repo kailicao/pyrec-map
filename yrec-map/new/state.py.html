@@ -1,0 +1,892 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>new/state.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ Object-oriented version / state.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><main>
+<h1>state.py</h1>
+<p class='muted'>Object-oriented version: 539 lines · 15 definitions</p>
+<h2>Header comments</h2>
+<pre class='doc'>The star at one moment: plain arrays over the shells and scalars.
+
+Every value a run carries from one step to the next, and that changes later
+results, lives here (the design pages: What lives where); a family&#x27;s cache
+(rebuildable) and work arrays (scratch inside one computation) do not. Each
+field has a descriptive name and records, in its metadata, YREC&#x27;s name (lower
+case, as pyrec writes it), where YREC keeps it (main.f&#x27;s locals or a module),
+its units, and its role; `name_table()` exports the mapping for the glossary.
+
+Arrays keep pyrec&#x27;s conventions, so that the default families can wrap pyrec&#x27;s
+routines unchanged and stay byte-identical: one more element in each
+dimension, index 0 unused, and Fortran&#x27;s index order (`composition[k, j]` for
+`HCOMP(K, J)`).
+
+Classes
+-------
+State : The star at one moment; copy, NPZ round trip, exact comparison.
+
+Functions
+---------
+name_table : The fields&#x27; mapping to YREC&#x27;s names, as rows for the glossary.
+name_table_markdown : The same as a Markdown table.
+
+Constants
+---------
+JSON : YREC&#x27;s maximum number of shells (DIMENSIONS_MOD).
+SHELLS : The placeholder for JSON + 1 in a field&#x27;s shape.
+ROLES : The roles a field can have, with what each means.
+NPZ_FORMAT : The version of the NPZ layout written by `State.to_npz`.</pre>
+
+
+<h2>Contents</h2><ul class='toc'>
+<li><a href='#def-_array'>_array</a> <span class='muted'>function · A field holding an array, allocated by `State.__post_init__`.</span></li>
+<li><a href='#def-_scalar'>_scalar</a> <span class='muted'>function · A field holding a scalar (float, int, bool or str); arguments as `_array`.</span></li>
+<li><a href='#def-State'>State</a> <span class='muted'>class · The star at one moment (YREC&#x27;s names in each field&#x27;s metadata).</span></li>
+<li><a href='#def-State.__post_init__'>State.__post_init__</a> <span class='muted'>method</span></li>
+<li><a href='#def-State.fields'>State.fields</a> <span class='muted'>method · The fields with metadata (all but `jmax`), as (name, metadata) pairs in order.</span></li>
+<li><a href='#def-State.assign'>State.assign</a> <span class='muted'>method · Other&#x27;s values into this State, in place: arrays copied into this State&#x27;s own arrays (so t</span></li>
+<li><a href='#def-State.copy'>State.copy</a> <span class='muted'>method · A deep copy: every array copied, scalars as they are.</span></li>
+<li><a href='#def-State._names'>State._names</a> <span class='muted'>method · The names of the array fields and of the scalar fields, in order (worked out once: copy an</span></li>
+<li><a href='#def-State.differences'>State.differences</a> <span class='muted'>method · The fields whose values differ byte for byte (dtype, shape, and bytes; type for scalars).</span></li>
+<li><a href='#def-State.equals'>State.equals</a> <span class='muted'>method · Whether two states are byte-for-byte equal (NaNs equal if their bits are; 0.0 differs from</span></li>
+<li><a href='#def-State.to_npz'>State.to_npz</a> <span class='muted'>method · Save every field, exactly, in one uncompressed NPZ file.</span></li>
+<li><a href='#def-State.from_npz'>State.from_npz</a> <span class='muted'>method · Load a state saved by `to_npz`; scalars come back as Python bool, int, float or str.</span></li>
+<li><a href='#def-_same_bytes'>_same_bytes</a> <span class='muted'>function · Whether two field values are equal byte for byte.</span></li>
+<li><a href='#def-name_table'>name_table</a> <span class='muted'>function · The fields&#x27; mapping to YREC&#x27;s names, for the glossary.</span></li>
+<li><a href='#def-name_table_markdown'>name_table_markdown</a> <span class='muted'>function · The mapping as a Markdown table (Fortran shapes: JSON for the shells, sizes without pyrec&#x27;</span></li>
+</ul>
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_array'><h3><span id="L1"></span><span id="L2"></span><span id="L3"></span><span id="L4"></span><span id="L5"></span><span id="L6"></span><span id="L7"></span><span id="L8"></span><span id="L9"></span><span id="L10"></span><span id="L11"></span><span id="L12"></span><span id="L13"></span><span id="L14"></span><span id="L15"></span><span id="L16"></span><span id="L17"></span><span id="L18"></span><span id="L19"></span><span id="L20"></span><span id="L21"></span><span id="L22"></span><span id="L23"></span><span id="L24"></span><span id="L25"></span><span id="L26"></span><span id="L27"></span><span id="L28"></span><span id="L29"></span><span id="L30"></span><span id="L31"></span><span id="L32"></span><span id="L33"></span><span id="L34"></span><span id="L35"></span><span id="L36"></span><span id="L37"></span><span id="L38"></span><span id="L39"></span><span id="L40"></span><span id="L41"></span><span id="L42"></span><span id="L43"></span><span id="L44"></span><span id="L45"></span><span id="L46"></span><span id="L47"></span><span id="L48"></span><span id="L49"></span><span id="L50"></span><span id="L51"></span><span id="L52"></span><span id="L53"></span><span id="L54"></span><span id="L55"></span><span class='kind'>function</span>_array</h3>
+<p class='muted'>lines 56–88</p>
+<pre>def _array(yrec: str, shape: tuple, units: str, meaning: str, *, dtype: type = np.float64, module: str = &#x27;main&#x27;,
+           role: str = &#x27;star&#x27;, unsure: str = &#x27;&#x27;, initial: tuple | None = None, attr: str = &#x27;&#x27;) -&gt; dataclasses.Field:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A field holding an array, allocated by `State.__post_init__`.
+
+Parameters
+----------
+yrec : str
+    YREC&#x27;s name, in lower case.
+shape : tuple of int or str
+    The shape as pyrec allocates it; SHELLS stands for JSON + 1.
+units, meaning : str
+    The units (&#x27;&#x27; for none) and what the array holds.
+dtype : type, optional
+    np.float64, np.int64 or np.bool_.
+module : str, optional
+    Where YREC keeps it: &#x27;main&#x27; (main.f&#x27;s locals) or a module&#x27;s name.
+role : str, optional
+    A key of ROLES.
+unsure : str, optional
+    Why the field&#x27;s place or meaning is unsure (&#x27;&#x27; when sure).
+initial : tuple, optional
+    The values a new State starts with (YREC&#x27;s DATA; OOP eos), instead of zeros.
+attr : str, optional
+    The array&#x27;s name in pyrec&#x27;s module when it is not YREC&#x27;s name (eqsaha&#x27;s `sv`, engeb&#x27;s `_ssv`).
+
+Returns
+-------
+dataclasses.Field</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State'>State</a> ×74</li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>dataclasses.field</code>, <code>dict</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L56"><span class="ln">56</span>def _array(yrec: str, shape: tuple, units: str, meaning: str, *, dtype: type = np.float64, module: str = &#x27;main&#x27;,</span>
+<span class="line" id="L57"><span class="ln">57</span>           role: str = &#x27;star&#x27;, unsure: str = &#x27;&#x27;, initial: tuple | None = None, attr: str = &#x27;&#x27;) -&gt; dataclasses.Field:</span>
+<span class="line" id="L58"><span class="ln">58</span>    &quot;&quot;&quot;A field holding an array, allocated by `State.__post_init__`.</span>
+<span class="line" id="L59"><span class="ln">59</span></span>
+<span class="line" id="L60"><span class="ln">60</span>    Parameters</span>
+<span class="line" id="L61"><span class="ln">61</span>    ----------</span>
+<span class="line" id="L62"><span class="ln">62</span>    yrec : str</span>
+<span class="line" id="L63"><span class="ln">63</span>        YREC&#x27;s name, in lower case.</span>
+<span class="line" id="L64"><span class="ln">64</span>    shape : tuple of int or str</span>
+<span class="line" id="L65"><span class="ln">65</span>        The shape as pyrec allocates it; SHELLS stands for JSON + 1.</span>
+<span class="line" id="L66"><span class="ln">66</span>    units, meaning : str</span>
+<span class="line" id="L67"><span class="ln">67</span>        The units (&#x27;&#x27; for none) and what the array holds.</span>
+<span class="line" id="L68"><span class="ln">68</span>    dtype : type, optional</span>
+<span class="line" id="L69"><span class="ln">69</span>        np.float64, np.int64 or np.bool_.</span>
+<span class="line" id="L70"><span class="ln">70</span>    module : str, optional</span>
+<span class="line" id="L71"><span class="ln">71</span>        Where YREC keeps it: &#x27;main&#x27; (main.f&#x27;s locals) or a module&#x27;s name.</span>
+<span class="line" id="L72"><span class="ln">72</span>    role : str, optional</span>
+<span class="line" id="L73"><span class="ln">73</span>        A key of ROLES.</span>
+<span class="line" id="L74"><span class="ln">74</span>    unsure : str, optional</span>
+<span class="line" id="L75"><span class="ln">75</span>        Why the field&#x27;s place or meaning is unsure (&#x27;&#x27; when sure).</span>
+<span class="line" id="L76"><span class="ln">76</span>    initial : tuple, optional</span>
+<span class="line" id="L77"><span class="ln">77</span>        The values a new State starts with (YREC&#x27;s DATA; OOP eos), instead of zeros.</span>
+<span class="line" id="L78"><span class="ln">78</span>    attr : str, optional</span>
+<span class="line" id="L79"><span class="ln">79</span>        The array&#x27;s name in pyrec&#x27;s module when it is not YREC&#x27;s name (eqsaha&#x27;s `sv`, engeb&#x27;s `_ssv`).</span>
+<span class="line" id="L80"><span class="ln">80</span></span>
+<span class="line" id="L81"><span class="ln">81</span>    Returns</span>
+<span class="line" id="L82"><span class="ln">82</span>    -------</span>
+<span class="line" id="L83"><span class="ln">83</span>    dataclasses.Field</span>
+<span class="line" id="L84"><span class="ln">84</span></span>
+<span class="line" id="L85"><span class="ln">85</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L86"><span class="ln">86</span>    return field(default=None, metadata=dict(yrec=yrec, shape=shape, dtype=dtype, units=units, meaning=meaning,</span>
+<span class="line" id="L87"><span class="ln">87</span>                                             module=module, role=role, unsure=unsure, initial=initial,</span>
+<span class="line" id="L88"><span class="ln">88</span>                                             attr=attr or yrec))</span></pre></details>
+</section>
+<section class='def' id='def-_scalar'><h3><span id="L89"></span><span id="L90"></span><span class='kind'>function</span>_scalar</h3>
+<p class='muted'>lines 91–97</p>
+<pre>def _scalar(yrec: str, default, units: str, meaning: str, *, module: str = &#x27;main&#x27;, role: str = &#x27;star&#x27;,
+            unsure: str = &#x27;&#x27;, attr: str = &#x27;&#x27;) -&gt; dataclasses.Field:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A field holding a scalar (float, int, bool or str); arguments as `_array`.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State'>State</a> ×82</li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>dataclasses.field</code>, <code>dict</code>, <code>type</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L91"><span class="ln">91</span>def _scalar(yrec: str, default, units: str, meaning: str, *, module: str = &#x27;main&#x27;, role: str = &#x27;star&#x27;,</span>
+<span class="line" id="L92"><span class="ln">92</span>            unsure: str = &#x27;&#x27;, attr: str = &#x27;&#x27;) -&gt; dataclasses.Field:</span>
+<span class="line" id="L93"><span class="ln">93</span>    &quot;&quot;&quot;A field holding a scalar (float, int, bool or str); arguments as `_array`.&quot;&quot;&quot;</span>
+<span class="line" id="L94"><span class="ln">94</span></span>
+<span class="line" id="L95"><span class="ln">95</span>    return field(default=default, metadata=dict(yrec=yrec, shape=(), dtype=type(default), units=units,</span>
+<span class="line" id="L96"><span class="ln">96</span>                                                meaning=meaning, module=module, role=role, unsure=unsure,</span>
+<span class="line" id="L97"><span class="ln">97</span>                                                attr=attr or yrec))</span></pre></details>
+</section>
+<section class='def' id='def-State'><h3><span id="L98"></span><span id="L99"></span><span id="L100"></span><span class='kind'>class</span>State</h3>
+<p class='muted'>lines 101–498</p>
+<pre>class State:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The star at one moment (YREC&#x27;s names in each field&#x27;s metadata).
+
+Arrays over the shells have shape (jmax + 1,), index 0 unused; the
+composition has shape (16, jmax + 1), species 1..15 (X, Y, Z, then the
+tracked isotopes). Fields left as None are allocated as zeros.
+
+Attributes
+----------
+jmax : int
+    The maximum number of shells (YREC&#x27;s JSON, default 5000); the number
+    in use is `n_shells`.
+(others) : see each field&#x27;s metadata, or `name_table()`.
+
+Methods
+-------
+copy : A deep copy.
+equals : Whether two states are byte-for-byte equal.
+differences : The names of the fields that differ.
+to_npz, from_npz : Save and load, exactly.
+fields : The fields&#x27; names and metadata.</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/__init__.py.html#def-run'>run</a> <span class='muted'>(new/__init__.py)</span></li>
+<li><a href='../../yrec-map/new/bridge.py.html#def-view'>view</a> <span class='muted'>(new/bridge.py)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>dataclasses.dataclass</code></p></details>
+<details open><summary>Flowchart of its calls, in order (156)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L128' title='the call, line 128'>128</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L129' title='the call, line 129'>129</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L131' title='the call, line 131'>131</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L132' title='the call, line 132'>132</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L133' title='the call, line 133'>133</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L134' title='the call, line 134'>134</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L135' title='the call, line 135'>135</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L136' title='the call, line 136'>136</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L138' title='the call, line 138'>138</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L139' title='the call, line 139'>139</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L142' title='the call, line 142'>142</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L143' title='the call, line 143'>143</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L144' title='the call, line 144'>144</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L145' title='the call, line 145'>145</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L147' title='the call, line 147'>147</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L149' title='the call, line 149'>149</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L150' title='the call, line 150'>150</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L151' title='the call, line 151'>151</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L152' title='the call, line 152'>152</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L153' title='the call, line 153'>153</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L155' title='the call, line 155'>155</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L156' title='the call, line 156'>156</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L159' title='the call, line 159'>159</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L164' title='the call, line 164'>164</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L166' title='the call, line 166'>166</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L167' title='the call, line 167'>167</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L168' title='the call, line 168'>168</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L169' title='the call, line 169'>169</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L170' title='the call, line 170'>170</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L171' title='the call, line 171'>171</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L172' title='the call, line 172'>172</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L173' title='the call, line 173'>173</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L174' title='the call, line 174'>174</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L176' title='the call, line 176'>176</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L179' title='the call, line 179'>179</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L180' title='the call, line 180'>180</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L181' title='the call, line 181'>181</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L182' title='the call, line 182'>182</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L184' title='the call, line 184'>184</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L186' title='the call, line 186'>186</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L187' title='the call, line 187'>187</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L189' title='the call, line 189'>189</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L191' title='the call, line 191'>191</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L194' title='the call, line 194'>194</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L195' title='the call, line 195'>195</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L196' title='the call, line 196'>196</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L197' title='the call, line 197'>197</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L198' title='the call, line 198'>198</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L199' title='the call, line 199'>199</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L200' title='the call, line 200'>200</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L201' title='the call, line 201'>201</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L202' title='the call, line 202'>202</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L203' title='the call, line 203'>203</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L204' title='the call, line 204'>204</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L205' title='the call, line 205'>205</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L206' title='the call, line 206'>206</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L207' title='the call, line 207'>207</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L208' title='the call, line 208'>208</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L210' title='the call, line 210'>210</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L212' title='the call, line 212'>212</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L213' title='the call, line 213'>213</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L214' title='the call, line 214'>214</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L215' title='the call, line 215'>215</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L216' title='the call, line 216'>216</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L217' title='the call, line 217'>217</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L218' title='the call, line 218'>218</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L219' title='the call, line 219'>219</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L220' title='the call, line 220'>220</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L221' title='the call, line 221'>221</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L222' title='the call, line 222'>222</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L223' title='the call, line 223'>223</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L224' title='the call, line 224'>224</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L225' title='the call, line 225'>225</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L226' title='the call, line 226'>226</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L228' title='the call, line 228'>228</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L229' title='the call, line 229'>229</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L231' title='the call, line 231'>231</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L232' title='the call, line 232'>232</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L233' title='the call, line 233'>233</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L234' title='the call, line 234'>234</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L235' title='the call, line 235'>235</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L236' title='the call, line 236'>236</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L237' title='the call, line 237'>237</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L238' title='the call, line 238'>238</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L239' title='the call, line 239'>239</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L242' title='the call, line 242'>242</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L243' title='the call, line 243'>243</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L244' title='the call, line 244'>244</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L245' title='the call, line 245'>245</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L246' title='the call, line 246'>246</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L247' title='the call, line 247'>247</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L248' title='the call, line 248'>248</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L249' title='the call, line 249'>249</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L250' title='the call, line 250'>250</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L251' title='the call, line 251'>251</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L252' title='the call, line 252'>252</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L253' title='the call, line 253'>253</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L254' title='the call, line 254'>254</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L257' title='the call, line 257'>257</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L259' title='the call, line 259'>259</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L260' title='the call, line 260'>260</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L261' title='the call, line 261'>261</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L262' title='the call, line 262'>262</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L264' title='the call, line 264'>264</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L266' title='the call, line 266'>266</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L268' title='the call, line 268'>268</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L270' title='the call, line 270'>270</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L273' title='the call, line 273'>273</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L274' title='the call, line 274'>274</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L275' title='the call, line 275'>275</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L276' title='the call, line 276'>276</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L278' title='the call, line 278'>278</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L280' title='the call, line 280'>280</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L281' title='the call, line 281'>281</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L282' title='the call, line 282'>282</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L283' title='the call, line 283'>283</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L285' title='the call, line 285'>285</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L286' title='the call, line 286'>286</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L287' title='the call, line 287'>287</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L292' title='the call, line 292'>292</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L294' title='the call, line 294'>294</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L295' title='the call, line 295'>295</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L297' title='the call, line 297'>297</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L298' title='the call, line 298'>298</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L300' title='the call, line 300'>300</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L302' title='the call, line 302'>302</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L304' title='the call, line 304'>304</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L306' title='the call, line 306'>306</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L308' title='the call, line 308'>308</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L310' title='the call, line 310'>310</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L311' title='the call, line 311'>311</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L313' title='the call, line 313'>313</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L315' title='the call, line 315'>315</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L317' title='the call, line 317'>317</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L319' title='the call, line 319'>319</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L321' title='the call, line 321'>321</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L323' title='the call, line 323'>323</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L325' title='the call, line 325'>325</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L327' title='the call, line 327'>327</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L329' title='the call, line 329'>329</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L331' title='the call, line 331'>331</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L336' title='the call, line 336'>336</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L343' title='the call, line 343'>343</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L349' title='the call, line 349'>349</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L354' title='the call, line 354'>354</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L358' title='the call, line 358'>358</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L365' title='the call, line 365'>365</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L369' title='the call, line 369'>369</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L371' title='the call, line 371'>371</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L373' title='the call, line 373'>373</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_scalar' title='_scalar in new/state.py'>_scalar</a><a class='at' href='#L376' title='the call, line 376'>376</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L380' title='the call, line 380'>380</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L385' title='the call, line 385'>385</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L387' title='the call, line 387'>387</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L389' title='the call, line 389'>389</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_array' title='_array in new/state.py'>_array</a><a class='at' href='#L391' title='the call, line 391'>391</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L101"><span class="ln">101</span>class State:</span>
+<span class="line" id="L102"><span class="ln">102</span>    &quot;&quot;&quot;The star at one moment (YREC&#x27;s names in each field&#x27;s metadata).</span>
+<span class="line" id="L103"><span class="ln">103</span></span>
+<span class="line" id="L104"><span class="ln">104</span>    Arrays over the shells have shape (jmax + 1,), index 0 unused; the</span>
+<span class="line" id="L105"><span class="ln">105</span>    composition has shape (16, jmax + 1), species 1..15 (X, Y, Z, then the</span>
+<span class="line" id="L106"><span class="ln">106</span>    tracked isotopes). Fields left as None are allocated as zeros.</span>
+<span class="line" id="L107"><span class="ln">107</span></span>
+<span class="line" id="L108"><span class="ln">108</span>    Attributes</span>
+<span class="line" id="L109"><span class="ln">109</span>    ----------</span>
+<span class="line" id="L110"><span class="ln">110</span>    jmax : int</span>
+<span class="line" id="L111"><span class="ln">111</span>        The maximum number of shells (YREC&#x27;s JSON, default 5000); the number</span>
+<span class="line" id="L112"><span class="ln">112</span>        in use is `n_shells`.</span>
+<span class="line" id="L113"><span class="ln">113</span>    (others) : see each field&#x27;s metadata, or `name_table()`.</span>
+<span class="line" id="L114"><span class="ln">114</span></span>
+<span class="line" id="L115"><span class="ln">115</span>    Methods</span>
+<span class="line" id="L116"><span class="ln">116</span>    -------</span>
+<span class="line" id="L117"><span class="ln">117</span>    copy : A deep copy.</span>
+<span class="line" id="L118"><span class="ln">118</span>    equals : Whether two states are byte-for-byte equal.</span>
+<span class="line" id="L119"><span class="ln">119</span>    differences : The names of the fields that differ.</span>
+<span class="line" id="L120"><span class="ln">120</span>    to_npz, from_npz : Save and load, exactly.</span>
+<span class="line" id="L121"><span class="ln">121</span>    fields : The fields&#x27; names and metadata.</span>
+<span class="line" id="L122"><span class="ln">122</span></span>
+<span class="line" id="L123"><span class="ln">123</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span>    jmax: int = JSON</span>
+<span class="line" id="L126"><span class="ln">126</span></span>
+<span class="line" id="L127"><span class="ln">127</span>    # --- The star: structure (main.f&#x27;s locals) ----------------------------------------------------------------</span>
+<span class="line" id="L128"><span class="ln">128</span>    log_mass: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hs&#x27;, (SHELLS,), &#x27;log10 g&#x27;, &#x27;mass inside each shell&#x27;)</span>
+<span class="line" id="L129"><span class="ln">129</span>    luminosity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hl&#x27;, (SHELLS,), &#x27;L_sun&#x27;, &#x27;luminosity at each shell&#x27;,</span>
+<span class="line" id="L130"><span class="ln">130</span>                                    unsure=&#x27;units from oldmod_mod.hlo/hlsuro (L/L_sun); to check&#x27;)</span>
+<span class="line" id="L131"><span class="ln">131</span>    log_radius: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hr&#x27;, (SHELLS,), &#x27;log10 cm&#x27;, &#x27;radius of each shell&#x27;)</span>
+<span class="line" id="L132"><span class="ln">132</span>    log_pressure: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hp&#x27;, (SHELLS,), &#x27;log10 dyn cm^-2&#x27;, &#x27;pressure&#x27;)</span>
+<span class="line" id="L133"><span class="ln">133</span>    log_temperature: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;ht&#x27;, (SHELLS,), &#x27;log10 K&#x27;, &#x27;temperature&#x27;)</span>
+<span class="line" id="L134"><span class="ln">134</span>    log_density: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hd&#x27;, (SHELLS,), &#x27;log10 g cm^-3&#x27;, &#x27;density&#x27;)</span>
+<span class="line" id="L135"><span class="ln">135</span>    convective: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;lc&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;whether each shell is convective&#x27;, dtype=np.bool_)</span>
+<span class="line" id="L136"><span class="ln">136</span>    composition: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hcomp&#x27;, (16, SHELLS), &#x27;mass fraction&#x27;,</span>
+<span class="line" id="L137"><span class="ln">137</span>                                     &#x27;X, Y, Z, then the tracked isotopes (HCOMP(K, J))&#x27;)</span>
+<span class="line" id="L138"><span class="ln">138</span>    shell_mass: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hs1&#x27;, (SHELLS,), &#x27;g&#x27;, &#x27;mass of each shell (unlogged)&#x27;)</span>
+<span class="line" id="L139"><span class="ln">139</span>    mass_between_centers: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hs2&#x27;, (SHELLS,), &#x27;g&#x27;, &#x27;mass between shell centers&#x27;)</span>
+<span class="line" id="L140"><span class="ln">140</span></span>
+<span class="line" id="L141"><span class="ln">141</span>    # --- The star: rotation -------------------------------------------------------------------------------------</span>
+<span class="line" id="L142"><span class="ln">142</span>    omega: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;omega&#x27;, (SHELLS,), &#x27;rad s^-1&#x27;, &#x27;angular velocity&#x27;)</span>
+<span class="line" id="L143"><span class="ln">143</span>    moment_of_inertia: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hi&#x27;, (SHELLS,), &#x27;g cm^2&#x27;, &#x27;moment of inertia of each shell&#x27;)</span>
+<span class="line" id="L144"><span class="ln">144</span>    specific_angular_momentum: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hjm&#x27;, (SHELLS,), &#x27;cm^2 s^-1&#x27;, &#x27;j of each shell&#x27;)</span>
+<span class="line" id="L145"><span class="ln">145</span>    rotational_energy: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hkerot&#x27;, (SHELLS,), &#x27;erg&#x27;, &#x27;rotational kinetic energy of each shell&#x27;,</span>
+<span class="line" id="L146"><span class="ln">146</span>                                           unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L147"><span class="ln">147</span>    rotational_energy_old: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hkeroto&#x27;, (SHELLS,), &#x27;erg&#x27;, &#x27;the same at the start of the step&#x27;,</span>
+<span class="line" id="L148"><span class="ln">148</span>                                               role=&#x27;old&#x27;, unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L149"><span class="ln">149</span>    distortion_fp: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;fp&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;distortion term f_P (FPFT)&#x27;)</span>
+<span class="line" id="L150"><span class="ln">150</span>    distortion_ft: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;ft&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;distortion term f_T (FPFT)&#x27;)</span>
+<span class="line" id="L151"><span class="ln">151</span>    equivalent_radius: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;r0&#x27;, (SHELLS,), &#x27;cm&#x27;, &#x27;radius r_0 of each equipotential&#x27;)</span>
+<span class="line" id="L152"><span class="ln">152</span>    radau_eta2: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;eta2&#x27;, (SHELLS,), &#x27;&#x27;, &quot;eta_2 from Radau&#x27;s equation&quot;)</span>
+<span class="line" id="L153"><span class="ln">153</span>    dinertia_domega: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;qiw&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;dI / dOmega of each shell (GETROT, MOMI)&#x27;,</span>
+<span class="line" id="L154"><span class="ln">154</span>                                         unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L155"><span class="ln">155</span>    mean_gravity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hg&#x27;, (SHELLS,), &#x27;cm s^-2&#x27;, &#x27;mean gravity &lt;g&gt; on the equipotential&#x27;)</span>
+<span class="line" id="L156"><span class="ln">156</span>    angular_momentum_start_iteration: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hjm0&#x27;, (SHELLS,), &#x27;cm^2 s^-1&#x27;,</span>
+<span class="line" id="L157"><span class="ln">157</span>                                               &#x27;start-of-step j for the structure-rotation iteration&#x27;,</span>
+<span class="line" id="L158"><span class="ln">158</span>                                               role=&#x27;old&#x27;, unsure=&#x27;a copy of start? (formerly COMMON/ORIGSTART/)&#x27;)</span>
+<span class="line" id="L159"><span class="ln">159</span>    composition_start_iteration: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hcompp0&#x27;, (16, SHELLS), &#x27;mass fraction&#x27;,</span>
+<span class="line" id="L160"><span class="ln">160</span>                                                     &#x27;start-of-step composition for that iteration&#x27;, role=&#x27;old&#x27;,</span>
+<span class="line" id="L161"><span class="ln">161</span>                                                     unsure=&#x27;a copy of start? (formerly COMMON/ORIGSTART/)&#x27;)</span>
+<span class="line" id="L162"><span class="ln">162</span></span>
+<span class="line" id="L163"><span class="ln">163</span>    # --- The star: small arrays ---------------------------------------------------------------------------------</span>
+<span class="line" id="L164"><span class="ln">164</span>    luminosity_by_source: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;tlumx&#x27;, (9,), &#x27;L_sun&#x27;, &#x27;luminosities by source (pp I-III, CNO, ...)&#x27;,</span>
+<span class="line" id="L165"><span class="ln">165</span>                                              unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L166"><span class="ln">166</span>    envelope_triangle_log_l: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;tril&#x27;, (4,), &#x27;log10 L_sun&#x27;, &#x27;envelope triangle: log L&#x27;)</span>
+<span class="line" id="L167"><span class="ln">167</span>    envelope_triangle_log_teff: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;trit&#x27;, (4,), &#x27;log10 K&#x27;, &#x27;envelope triangle: log Teff&#x27;)</span>
+<span class="line" id="L168"><span class="ln">168</span>    envelope_triangle_log_p: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;ps&#x27;, (4,), &#x27;log10 dyn cm^-2&#x27;, &#x27;envelope triangle: P at the fit&#x27;)</span>
+<span class="line" id="L169"><span class="ln">169</span>    envelope_triangle_log_t: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;ts&#x27;, (4,), &#x27;log10 K&#x27;, &#x27;envelope triangle: T at the fit&#x27;)</span>
+<span class="line" id="L170"><span class="ln">170</span>    envelope_triangle_log_r: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;rs&#x27;, (4,), &#x27;log10 cm&#x27;, &#x27;envelope triangle: r at the fit&#x27;)</span>
+<span class="line" id="L171"><span class="ln">171</span>    envelope_fit_coefficients: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;cfenv&#x27;, (10,), &#x27;&#x27;, &quot;the envelope&#x27;s fit coefficients&quot;)</span>
+<span class="line" id="L172"><span class="ln">172</span>    starin_v: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;v&#x27;, (13,), &#x27;&#x27;, &quot;STARIN&#x27;s V&quot;, role=&#x27;run&#x27;, unsure=&#x27;meaning not checked&#x27;)</span>
+<span class="line" id="L173"><span class="ln">173</span>    mixed_zones: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;mxzone&#x27;, (13, 3), &#x27;shell index&#x27;, &#x27;mixed zones (bottom, top)&#x27;, dtype=np.int64)</span>
+<span class="line" id="L174"><span class="ln">174</span>    mixed_zones_old: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;mxzon0&#x27;, (13, 3), &#x27;shell index&#x27;, &#x27;mixed zones before&#x27;, dtype=np.int64,</span>
+<span class="line" id="L175"><span class="ln">175</span>                                         role=&#x27;old&#x27;)</span>
+<span class="line" id="L176"><span class="ln">176</span>    radiative_zones: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;mrzone&#x27;, (14, 3), &#x27;shell index&#x27;, &#x27;radiative zones&#x27;, dtype=np.int64)</span>
+<span class="line" id="L177"><span class="ln">177</span></span>
+<span class="line" id="L178"><span class="ln">178</span>    # --- Solver work arrays kept in main.f&#x27;s locals -------------------------------------------------------------</span>
+<span class="line" id="L179"><span class="ln">179</span>    henyey_c: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hhc&#x27;, (SHELLS,), &#x27;&#x27;, &quot;CRRECT&#x27;s work array&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L180"><span class="ln">180</span>    henyey_a: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hha&#x27;, (5, 3, SHELLS), &#x27;&#x27;, &quot;CRRECT&#x27;s work array&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L181"><span class="ln">181</span>    henyey_b: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hhb&#x27;, (5, SHELLS), &#x27;&#x27;, &quot;CRRECT&#x27;s work array&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L182"><span class="ln">182</span>    first_guess_log_p_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hpp&#x27;, (SHELLS,), &#x27;&#x27;, &quot;CRRECT&#x27;s work array (log P)&quot;, role=&#x27;work&#x27;,</span>
+<span class="line" id="L183"><span class="ln">183</span>                                                unsure=&#x27;read by step_store_rates: carried?&#x27;)</span>
+<span class="line" id="L184"><span class="ln">184</span>    first_guess_log_t_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;htt&#x27;, (SHELLS,), &#x27;&#x27;, &quot;CRRECT&#x27;s work array (log T)&quot;, role=&#x27;work&#x27;,</span>
+<span class="line" id="L185"><span class="ln">185</span>                                                unsure=&#x27;read by step_store_rates: carried?&#x27;)</span>
+<span class="line" id="L186"><span class="ln">186</span>    max_correction: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hmax&#x27;, (5,), &#x27;&#x27;, &quot;CRRECT&#x27;s largest corrections&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L187"><span class="ln">187</span>    max_correction_shell: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;nhmax&#x27;, (5,), &#x27;shell index&#x27;, &#x27;where they are&#x27;, dtype=np.int64,</span>
+<span class="line" id="L188"><span class="ln">188</span>                                              role=&#x27;work&#x27;)</span>
+<span class="line" id="L189"><span class="ln">189</span>    stored_energies: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;estore&#x27;, (5,), &#x27;&#x27;, &quot;CRRECT&#x27;s ESTORE&quot;, role=&#x27;work&#x27;,</span>
+<span class="line" id="L190"><span class="ln">190</span>                                         unsure=&#x27;meaning not checked&#x27;)</span>
+<span class="line" id="L191"><span class="ln">191</span>    surface_values: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hsrf&#x27;, (7,), &#x27;&#x27;, &quot;CRRECT&#x27;s HSRF&quot;, role=&#x27;work&#x27;, unsure=&#x27;meaning not checked&#x27;)</span>
+<span class="line" id="L192"><span class="ln">192</span></span>
+<span class="line" id="L193"><span class="ln">193</span>    # --- The star: scalars --------------------------------------------------------------------------------------</span>
+<span class="line" id="L194"><span class="ln">194</span>    log_luminosity: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;bl&#x27;, 0.0, &#x27;log10 L_sun&#x27;, &#x27;surface luminosity&#x27;)</span>
+<span class="line" id="L195"><span class="ln">195</span>    log_teff: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;teffl&#x27;, 0.0, &#x27;log10 K&#x27;, &#x27;effective temperature&#x27;)</span>
+<span class="line" id="L196"><span class="ln">196</span>    mass: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;smass&#x27;, 0.0, &#x27;M_sun&#x27;, &#x27;total mass&#x27;)</span>
+<span class="line" id="L197"><span class="ln">197</span>    log_total_mass: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;hstot&#x27;, 0.0, &#x27;log10 g&#x27;, &#x27;total mass&#x27;)</span>
+<span class="line" id="L198"><span class="ln">198</span>    age: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;dage&#x27;, 0.0, &#x27;Gyr&#x27;, &#x27;age&#x27;)</span>
+<span class="line" id="L199"><span class="ln">199</span>    step_years: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;ddage&#x27;, 0.0, &#x27;yr&#x27;, &#x27;the step&#x27;)</span>
+<span class="line" id="L200"><span class="ln">200</span>    timestep: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;delts&#x27;, 0.0, &#x27;s&#x27;, &#x27;the time step&#x27;)</span>
+<span class="line" id="L201"><span class="ln">201</span>    timestep_htimer: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;deltsh&#x27;, 0.0, &#x27;s&#x27;, &quot;HTIMER&#x27;s time step&quot;)</span>
+<span class="line" id="L202"><span class="ln">202</span>    timestep_previous: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;delts0&#x27;, 0.0, &#x27;s&#x27;, &#x27;the previous time step&#x27;)</span>
+<span class="line" id="L203"><span class="ln">203</span>    envelope_triangle_size: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;ftri&#x27;, 0.0, &#x27;&#x27;, &#x27;the envelope triangle size&#x27;, unsure=&#x27;meaning not checked&#x27;)</span>
+<span class="line" id="L204"><span class="ln">204</span>    max_omega_change: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;dwmax&#x27;, 0.0, &#x27;&#x27;, &#x27;largest change of Omega (HTIMER)&#x27;, unsure=&#x27;units&#x27;)</span>
+<span class="line" id="L205"><span class="ln">205</span>    log_g: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;gl&#x27;, 0.0, &#x27;log10 cm s^-2&#x27;, &#x27;surface gravity (WRTOUT: CGL + STOTAL - 2 RL)&#x27;)</span>
+<span class="line" id="L206"><span class="ln">206</span>    total_angular_momentum: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;sjtot&#x27;, 0.0, &#x27;g cm^2 s^-1&#x27;, &#x27;total angular momentum&#x27;)</span>
+<span class="line" id="L207"><span class="ln">207</span>    total_rotational_energy: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;skerot&#x27;, 0.0, &#x27;erg&#x27;, &#x27;total rotational kinetic energy&#x27;)</span>
+<span class="line" id="L208"><span class="ln">208</span>    envelope_fit_mass_old: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;senvold&#x27;, 0.0, &#x27;log10(m/M)&#x27;, &#x27;the previous fitting point&#x27;,</span>
+<span class="line" id="L209"><span class="ln">209</span>                                           role=&#x27;carried&#x27;)</span>
+<span class="line" id="L210"><span class="ln">210</span>    convective_velocity: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;vel&#x27;, 0.0, &#x27;cm s^-1&#x27;,</span>
+<span class="line" id="L211"><span class="ln">211</span>                                         &quot;convective velocity at STARIN&#x27;s last TPGRAD call (the surface shell)&quot;)</span>
+<span class="line" id="L212"><span class="ln">212</span>    mixing_length: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;cmixl&#x27;, 0.0, &#x27;pressure scale heights&#x27;, &#x27;mixing length alpha&#x27;)</span>
+<span class="line" id="L213"><span class="ln">213</span>    mass_for_output: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;xmsol&#x27;, 0.0, &#x27;M_sun&#x27;, &#x27;the mass kept for the output&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L214"><span class="ln">214</span>    n_shells: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;m&#x27;, 0, &#x27;&#x27;, &#x27;number of shells in use&#x27;)</span>
+<span class="line" id="L215"><span class="ln">215</span>    model_number: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;model&#x27;, 0, &#x27;&#x27;, &#x27;the model number&#x27;)</span>
+<span class="line" id="L216"><span class="ln">216</span>    core_shell: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jcore&#x27;, 0, &#x27;shell index&#x27;, &#x27;H-burning shell / core edge&#x27;, unsure=&#x27;meaning per FINDSH&#x27;)</span>
+<span class="line" id="L217"><span class="ln">217</span>    envelope_base_shell: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jenv&#x27;, 0, &#x27;shell index&#x27;, &#x27;base of the surface convection zone&#x27;)</span>
+<span class="line" id="L218"><span class="ln">218</span>    envelope_base_shell_start: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jenv0&#x27;, 0, &#x27;shell index&#x27;, &#x27;the same at the step start&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L219"><span class="ln">219</span>    shell_begin: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jxbeg&#x27;, 0, &#x27;shell index&#x27;, &#x27;H-burning shell: inner edge&#x27;)</span>
+<span class="line" id="L220"><span class="ln">220</span>    shell_end: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jxend&#x27;, 0, &#x27;shell index&#x27;, &#x27;H-burning shell: outer edge&#x27;)</span>
+<span class="line" id="L221"><span class="ln">221</span>    shell_middle: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jxmid&#x27;, 0, &#x27;shell index&#x27;, &#x27;H-burning shell: middle&#x27;)</span>
+<span class="line" id="L222"><span class="ln">222</span>    n_radiative_zones: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;nrzone&#x27;, 0, &#x27;&#x27;, &quot;CONVEC&#x27;s radiative zones&quot;)</span>
+<span class="line" id="L223"><span class="ln">223</span>    n_mixed_zones: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;nzone&#x27;, 0, &#x27;&#x27;, &quot;CONVEC&#x27;s mixed zones&quot;)</span>
+<span class="line" id="L224"><span class="ln">224</span>    n_mixed_zones_old: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;nzone0&#x27;, 0, &#x27;&#x27;, &#x27;the same before&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L225"><span class="ln">225</span>    iterations_done: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;itdone&#x27;, 0, &#x27;&#x27;, &quot;CRRECT&#x27;s iterations done&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L226"><span class="ln">226</span>    starin_ikut: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;ikut&#x27;, 0, &#x27;&#x27;, &quot;STARIN&#x27;s IKUT&quot;, role=&#x27;work&#x27;,</span>
+<span class="line" id="L227"><span class="ln">227</span>                               unsure=&#x27;meaning not checked; name provisional&#x27;)</span>
+<span class="line" id="L228"><span class="ln">228</span>    store_index: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;istore&#x27;, 0, &#x27;&#x27;, &quot;CRRECT&#x27;s ISTORE&quot;, role=&#x27;work&#x27;, unsure=&#x27;meaning not checked&#x27;)</span>
+<span class="line" id="L229"><span class="ln">229</span>    in_atmosphere: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;latmo&#x27;, False, &#x27;&#x27;, &quot;CRRECT&#x27;s flag (whether an EOS call is in the atmosphere)&quot;,</span>
+<span class="line" id="L230"><span class="ln">230</span>                                  role=&#x27;work&#x27;)</span>
+<span class="line" id="L231"><span class="ln">231</span>    want_derivatives: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lderiv&#x27;, False, &#x27;&#x27;, &quot;CRRECT&#x27;s flag (whether derivatives are wanted)&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L232"><span class="ln">232</span>    mixed: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lmix&#x27;, False, &#x27;&#x27;, &quot;CRRECT&#x27;s flag&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L233"><span class="ln">233</span>    conductive_opacity: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;locond&#x27;, False, &#x27;&#x27;, &quot;CRRECT&#x27;s flag&quot;, role=&#x27;work&#x27;)</span>
+<span class="line" id="L234"><span class="ln">234</span>    new_envelope: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lnew&#x27;, False, &#x27;&#x27;, &#x27;a new envelope triangle is needed&#x27;)</span>
+<span class="line" id="L235"><span class="ln">235</span>    burning_shell: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lshell&#x27;, False, &#x27;&#x27;, &#x27;a H-burning shell exists&#x27;)</span>
+<span class="line" id="L236"><span class="ln">236</span>    new_fitting_point: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lnewfit&#x27;, False, &#x27;&#x27;, &#x27;the fitting point moved (accretion)&#x27;)</span>
+<span class="line" id="L237"><span class="ln">237</span>    rotation_summary: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lprt0&#x27;, False, &#x27;&#x27;, &#x27;rotation summary printed&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L238"><span class="ln">238</span>    diverged: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;large&#x27;, False, &#x27;&#x27;, &#x27;the iteration diverged&#x27;)</span>
+<span class="line" id="L239"><span class="ln">239</span>    reset: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lreset&#x27;, False, &#x27;&#x27;, &quot;HPOINT&#x27;s reset flag&quot;)</span>
+<span class="line" id="L240"><span class="ln">240</span></span>
+<span class="line" id="L241"><span class="ln">241</span>    # --- Run control kept in State for now --------------------------------------------------------------------</span>
+<span class="line" id="L242"><span class="ln">242</span>    kind_card: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;nk&#x27;, 0, &#x27;&#x27;, &#x27;the kind card&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L243"><span class="ln">243</span>    pass_number: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;modeln&#x27;, 0, &#x27;&#x27;, &#x27;the pass of its model loop&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L244"><span class="ln">244</span>    next_output_age: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;nao&#x27;, 1, &#x27;&#x27;, &#x27;the next of the ages AGEOUT&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L245"><span class="ln">245</span>    computed: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lpunch&#x27;, False, &#x27;&#x27;, &#x27;a model was calculated&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L246"><span class="ln">246</span>    pulse_output: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lsavpu&#x27;, False, &#x27;&#x27;, &#x27;LPULSE as read&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L247"><span class="ln">247</span>    star_calibration: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lstar&#x27;, False, &#x27;&#x27;, &quot;the star calibration&#x27;s flag&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L248"><span class="ln">248</span>    star_matched: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lpassr&#x27;, False, &#x27;&#x27;, &#x27;the star is matched&#x27;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L249"><span class="ln">249</span>    star_calibration_alpha: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;alri&#x27;, 0.0, &#x27;&#x27;, &quot;the star calibration&#x27;s value&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L250"><span class="ln">250</span>    pulse_last_l: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pol1&#x27;, 0.0, &#x27;&#x27;, &quot;PDIST&#x27;s last point&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L251"><span class="ln">251</span>    pulse_last_t: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pot1&#x27;, 0.0, &#x27;&#x27;, &quot;PDIST&#x27;s last point&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L252"><span class="ln">252</span>    pulse_last_age: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;poa1&#x27;, 0.0, &#x27;&#x27;, &quot;PDIST&#x27;s last point&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L253"><span class="ln">253</span>    pulse_length: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;polen&#x27;, 0.0, &#x27;&#x27;, &quot;PDIST&#x27;s last point&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L254"><span class="ln">254</span>    mixture_name: str = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;compmix&#x27;, &#x27;&#x27;, &#x27;&#x27;, &quot;the mixture&#x27;s name&quot;, role=&#x27;run&#x27;)</span>
+<span class="line" id="L255"><span class="ln">255</span></span>
+<span class="line" id="L256"><span class="ln">256</span>    # --- YREC&#x27;s start-of-step copies on the new shells (OLDMOD_MOD and the rest) ----------------------------------</span>
+<span class="line" id="L257"><span class="ln">257</span>    old_log_pressure: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hpo&#x27;, (SHELLS,), &#x27;log10 dyn cm^-2&#x27;, &#x27;old log P&#x27;, module=&#x27;oldmod_mod&#x27;,</span>
+<span class="line" id="L258"><span class="ln">258</span>                                          role=&#x27;old&#x27;)</span>
+<span class="line" id="L259"><span class="ln">259</span>    old_log_temperature: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hto&#x27;, (SHELLS,), &#x27;log10 K&#x27;, &#x27;old log T&#x27;, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L260"><span class="ln">260</span>    old_log_radius: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hro&#x27;, (SHELLS,), &#x27;log10 cm&#x27;, &#x27;old log r&#x27;, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L261"><span class="ln">261</span>    old_luminosity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hlo&#x27;, (SHELLS,), &#x27;L_sun&#x27;, &#x27;old L&#x27;, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L262"><span class="ln">262</span>    old_log_density: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hdo&#x27;, (SHELLS,), &#x27;log10 g cm^-3&#x27;, &#x27;old log rho (also HPOINT scratch)&#x27;,</span>
+<span class="line" id="L263"><span class="ln">263</span>                                         module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L264"><span class="ln">264</span>    old_composition: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hcompp&#x27;, (16, SHELLS), &#x27;mass fraction&#x27;, &#x27;old composition&#x27;,</span>
+<span class="line" id="L265"><span class="ln">265</span>                                         module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L266"><span class="ln">266</span>    old_log_mass: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hss&#x27;, (SHELLS,), &#x27;log10 g&#x27;, &#x27;old mass coordinates&#x27;, module=&#x27;oldmod_mod&#x27;,</span>
+<span class="line" id="L267"><span class="ln">267</span>                                      role=&#x27;old&#x27;, unsure=&#x27;units not stated in the glossary&#x27;)</span>
+<span class="line" id="L268"><span class="ln">268</span>    old_convective: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;lco&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;old convective flags&#x27;, dtype=np.bool_,</span>
+<span class="line" id="L269"><span class="ln">269</span>                                        module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L270"><span class="ln">270</span>    old_convective_rotation: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;lczo&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;old convective flags for GETROT&#x27;,</span>
+<span class="line" id="L271"><span class="ln">271</span>                                                 dtype=np.bool_, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;,</span>
+<span class="line" id="L272"><span class="ln">272</span>                                                 unsure=&#x27;what it flags, as against lco&#x27;)</span>
+<span class="line" id="L273"><span class="ln">273</span>    old_log_teff: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;tefflo&#x27;, 0.0, &#x27;log10 K&#x27;, &#x27;old log Teff&#x27;, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L274"><span class="ln">274</span>    old_surface_luminosity: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;hlsuro&#x27;, 0.0, &#x27;L_sun&#x27;, &#x27;old surface L&#x27;, module=&#x27;oldmod_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L275"><span class="ln">275</span>    old_omega: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;wold&#x27;, (SHELLS,), &#x27;rad s^-1&#x27;, &#x27;old Omega&#x27;, module=&#x27;oldrot_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L276"><span class="ln">276</span>    old_specific_angular_momentum: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hjx&#x27;, (SHELLS,), &#x27;cm^2 s^-1&#x27;, &#x27;old j&#x27;, module=&#x27;oldrot_mod&#x27;,</span>
+<span class="line" id="L277"><span class="ln">277</span>                                                       role=&#x27;old&#x27;)</span>
+<span class="line" id="L278"><span class="ln">278</span>    old_moment_of_inertia: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hio&#x27;, (SHELLS,), &#x27;g cm^2&#x27;, &#x27;old I (read nowhere)&#x27;,</span>
+<span class="line" id="L279"><span class="ln">279</span>                                               module=&#x27;oldrot_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L280"><span class="ln">280</span>    old_mean_gravity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hgo&#x27;, (SHELLS,), &#x27;cm s^-2&#x27;, &#x27;old &lt;g&gt;&#x27;, module=&#x27;oldrot_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L281"><span class="ln">281</span>    old_equivalent_radius: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;r0x&#x27;, (SHELLS,), &#x27;cm&#x27;, &#x27;old r_0&#x27;, module=&#x27;oldrot_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L282"><span class="ln">282</span>    old_radau_eta2: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;eta2x&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;old eta_2&#x27;, module=&#x27;oldrot_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L283"><span class="ln">283</span>    old_li6_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;rli60&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;old 6Li proton-capture rate&#x27;, module=&#x27;oldrat_mod&#x27;,</span>
+<span class="line" id="L284"><span class="ln">284</span>                                      role=&#x27;old&#x27;)</span>
+<span class="line" id="L285"><span class="ln">285</span>    old_li7_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;rli70&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;old 7Li rate&#x27;, module=&#x27;oldrat_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L286"><span class="ln">286</span>    old_be9_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;rbe90&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;old 9Be rate&#x27;, module=&#x27;oldrat_mod&#x27;, role=&#x27;old&#x27;)</span>
+<span class="line" id="L287"><span class="ln">287</span>    old_deuterium_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;drate0&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;old deuterium burning rate&#x27;,</span>
+<span class="line" id="L288"><span class="ln">288</span>                                            module=&#x27;deuter_mod&#x27;, role=&#x27;old&#x27;, unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L289"><span class="ln">289</span>    # OLDPHY_MOD and OLDROT2_MOD (old physics for rotational mixing) are left out for now.</span>
+<span class="line" id="L290"><span class="ln">290</span></span>
+<span class="line" id="L291"><span class="ln">291</span>    # --- Carried rates and values -------------------------------------------------------------------------------</span>
+<span class="line" id="L292"><span class="ln">292</span>    log_t_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;htt0&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;d log T / dt over the last step&#x27;,</span>
+<span class="line" id="L293"><span class="ln">293</span>                                    module=&#x27;entrop_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L294"><span class="ln">294</span>    log_p_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hpp0&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;d log P / dt&#x27;, module=&#x27;entrop_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L295"><span class="ln">295</span>    luminosity_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hll0&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;relative dL / dt&#x27;, module=&#x27;entrop_mod&#x27;,</span>
+<span class="line" id="L296"><span class="ln">296</span>                                         role=&#x27;carried&#x27;)</span>
+<span class="line" id="L297"><span class="ln">297</span>    log_r_rate: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hrr0&#x27;, (SHELLS,), &#x27;s^-1&#x27;, &#x27;d log r / dt&#x27;, module=&#x27;entrop_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L298"><span class="ln">298</span>    cz_base_radius_start: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;rbase0&#x27;, 0.0, &#x27;cm&#x27;, &#x27;convection-zone base at the step start&#x27;,</span>
+<span class="line" id="L299"><span class="ln">299</span>                                          module=&#x27;prevcz_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L300"><span class="ln">300</span>    li6_burning_old: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;bli6old&#x27;, 0.0, &#x27;ln s^-1&#x27;, &#x27;CZ-averaged 6Li rate, previous step&#x27;,</span>
+<span class="line" id="L301"><span class="ln">301</span>                                     module=&#x27;prevcz_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L302"><span class="ln">302</span>    li7_burning_old: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;bli7old&#x27;, 0.0, &#x27;ln s^-1&#x27;, &#x27;the same for 7Li&#x27;, module=&#x27;prevcz_mod&#x27;,</span>
+<span class="line" id="L303"><span class="ln">303</span>                                     role=&#x27;carried&#x27;)</span>
+<span class="line" id="L304"><span class="ln">304</span>    be9_burning_old: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;bbe9old&#x27;, 0.0, &#x27;ln s^-1&#x27;, &#x27;the same for 9Be&#x27;, module=&#x27;prevcz_mod&#x27;,</span>
+<span class="line" id="L305"><span class="ln">305</span>                                     role=&#x27;carried&#x27;)</span>
+<span class="line" id="L306"><span class="ln">306</span>    light_burning_stored: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lbliold&#x27;, False, &#x27;&#x27;, &#x27;the three hold end-of-step rates&#x27;,</span>
+<span class="line" id="L307"><span class="ln">307</span>                                         module=&#x27;prevcz_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L308"><span class="ln">308</span>    envelope_base_shell_end: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jenvos&#x27;, 0, &#x27;shell index&#x27;, &quot;the envelope&#x27;s base at the step end&quot;,</span>
+<span class="line" id="L309"><span class="ln">309</span>                                           module=&#x27;prevcz_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L310"><span class="ln">310</span>    overturn_time: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;taucz&#x27;, 0.0, &#x27;s&#x27;, &#x27;convective overturn time&#x27;, module=&#x27;ovrtrn_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L311"><span class="ln">311</span>    overturn_time_start: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;taucz0&#x27;, 0.0, &#x27;s&#x27;, &#x27;the same at the step start&#x27;, module=&#x27;ovrtrn_mod&#x27;,</span>
+<span class="line" id="L312"><span class="ln">312</span>                                         role=&#x27;carried&#x27;)</span>
+<span class="line" id="L313"><span class="ln">313</span>    log_p_photosphere: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pphot&#x27;, 0.0, &#x27;log10 dyn cm^-2&#x27;, &#x27;photospheric P&#x27;, module=&#x27;ovrtrn_mod&#x27;,</span>
+<span class="line" id="L314"><span class="ln">314</span>                                       role=&#x27;carried&#x27;)</span>
+<span class="line" id="L315"><span class="ln">315</span>    log_p_photosphere_start: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pphot0&#x27;, 0.0, &#x27;log10 dyn cm^-2&#x27;, &#x27;the same at the step start&#x27;,</span>
+<span class="line" id="L316"><span class="ln">316</span>                                             module=&#x27;ovrtrn_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L317"><span class="ln">317</span>    wind_step_fraction: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;fracstep&#x27;, 0.0, &#x27;&#x27;, &#x27;fraction of the step for the wind&#x27;, module=&#x27;ovrtrn_mod&#x27;,</span>
+<span class="line" id="L318"><span class="ln">318</span>                                        role=&#x27;carried&#x27;)</span>
+<span class="line" id="L319"><span class="ln">319</span>    overshoot_start: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pscal0&#x27;, 0.0, &#x27;cm&#x27;, &#x27;overshoot distance at the step start&#x27;, module=&#x27;liov_mod&#x27;,</span>
+<span class="line" id="L320"><span class="ln">320</span>                                     role=&#x27;carried&#x27;)</span>
+<span class="line" id="L321"><span class="ln">321</span>    overshoot_end: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;pscal1&#x27;, 0.0, &#x27;cm&#x27;, &#x27;overshoot distance at the step end&#x27;, module=&#x27;liov_mod&#x27;,</span>
+<span class="line" id="L322"><span class="ln">322</span>                                   role=&#x27;carried&#x27;)</span>
+<span class="line" id="L323"><span class="ln">323</span>    envelope_fit_mass: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;senv&#x27;, 0.0, &#x27;log10(m/M)&#x27;, &#x27;the envelope fitting point&#x27;, module=&#x27;comp_mod&#x27;,</span>
+<span class="line" id="L324"><span class="ln">324</span>                                       role=&#x27;carried&#x27;)</span>
+<span class="line" id="L325"><span class="ln">325</span>    log_total_mass_comp: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;stotal&#x27;, 0.0, &#x27;log10 g&#x27;, &#x27;log M (COMP_MOD copy of hstot)&#x27;,</span>
+<span class="line" id="L326"><span class="ln">326</span>                                         module=&#x27;comp_mod&#x27;, role=&#x27;carried&#x27;, unsure=&#x27;duplicate of log_total_mass?&#x27;)</span>
+<span class="line" id="L327"><span class="ln">327</span>    surface_x_table: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;xnew&#x27;, 0.0, &#x27;mass fraction&#x27;, &#x27;surface X of the current surface opacity table&#x27;,</span>
+<span class="line" id="L328"><span class="ln">328</span>                                     module=&#x27;comp_mod&#x27;, role=&#x27;carried&#x27;, unsure=&#x27;a cache of the opacity family?&#x27;)</span>
+<span class="line" id="L329"><span class="ln">329</span>    surface_z_table: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;znew&#x27;, 0.0, &#x27;mass fraction&#x27;, &#x27;surface Z of the same&#x27;, module=&#x27;comp_mod&#x27;,</span>
+<span class="line" id="L330"><span class="ln">330</span>                                     role=&#x27;carried&#x27;, unsure=&#x27;a cache of the opacity family?&#x27;)</span>
+<span class="line" id="L331"><span class="ln">331</span>    age_total: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;sage&#x27;, 0.0, &#x27;Gyr&#x27;, &#x27;total age for disk locking&#x27;, module=&#x27;disk_mod&#x27;, role=&#x27;carried&#x27;,</span>
+<span class="line" id="L332"><span class="ln">332</span>                               unsure=&#x27;duplicate of age?&#x27;)</span>
+<span class="line" id="L333"><span class="ln">333</span>    # OOP eos: eqsaha&#x27;s SAVE&#x27;d Newton starting guess, carried from one EOS call to the next; it changes later</span>
+<span class="line" id="L334"><span class="ln">334</span>    # results (the order check: pyrec&#x27;s tests/results.md, Nov 18, 2026, &quot;The order of coefft&#x27;s points&quot;), so it is</span>
+<span class="line" id="L335"><span class="ln">335</span>    # State, passed into the EOS kernels.</span>
+<span class="line" id="L336"><span class="ln">336</span>    saha_guess: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;e, sahex1, sahex2&#x27;, (3,), &#x27;&#x27;,</span>
+<span class="line" id="L337"><span class="ln">337</span>                                    &quot;Saha&#x27;s starting guess: electrons per atom, He+ and He++ fractions (eqsaha.f&#x27;s &quot;</span>
+<span class="line" id="L338"><span class="ln">338</span>                                    &quot;SAVE&#x27;d E, SAHEX1, SAHEX2; pyrec&#x27;s eqsaha.sv, the kernels&#x27; ssv)&quot;,</span>
+<span class="line" id="L339"><span class="ln">339</span>                                    module=&#x27;eqsaha&#x27;, role=&#x27;carried&#x27;, initial=(0.1, 0.0, 0.0), attr=&#x27;sv&#x27;)</span>
+<span class="line" id="L340"><span class="ln">340</span></span>
+<span class="line" id="L341"><span class="ln">341</span>    # The copy test: HTIMER switches the structure criterion off near the ZAMS for the rest of the run</span>
+<span class="line" id="L342"><span class="ln">342</span>    # (htimer.f lines 96-104, a setting written by the run), so the switch carries results from step to step.</span>
+<span class="line" id="L343"><span class="ln">343</span>    structure_timestep_on: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;lptime&#x27;, True, &#x27;&#x27;, &quot;whether HTIMER&#x27;s structure criterion (PTIME) is on &quot;</span>
+<span class="line" id="L344"><span class="ln">344</span>                                          &#x27;(the setting LPTIME, switched off for good near the ZAMS)&#x27;,</span>
+<span class="line" id="L345"><span class="ln">345</span>                                          module=&#x27;nmlpar_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L346"><span class="ln">346</span></span>
+<span class="line" id="L347"><span class="ln">347</span>    # The MIX and main restructuring (Nov 20, 2026): MIX switches settling off for the rest of the run once the</span>
+<span class="line" id="L348"><span class="ln">348</span>    # central X is below XMIN (mix.f lines 413-416, a setting written by the run), so the switch carries results.</span>
+<span class="line" id="L349"><span class="ln">349</span>    settling_on: bool = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;ldify&#x27;, False, &#x27;&#x27;, &#x27;whether gravitational settling is on (the setting LDIFY, &#x27;</span>
+<span class="line" id="L350"><span class="ln">350</span>                                &#x27;switched off for good below XMIN)&#x27;, module=&#x27;nmlpar_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L351"><span class="ln">351</span>    # CRRECT&#x27;s own JENV (SAVE): set by MIX at levels 3 and 4 and passed to COEFFT at every level, so at levels 1 and</span>
+<span class="line" id="L352"><span class="ln">352</span>    # 2 the previous step&#x27;s (crrect.f&#x27;s suspected bug 1; COEFFT reads it only with accretion); JCORE beside it,</span>
+<span class="line" id="L353"><span class="ln">353</span>    # written and not read.</span>
+<span class="line" id="L354"><span class="ln">354</span>    solver_envelope_base_shell: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jenv (crrect)&#x27;, 0, &#x27;shell index&#x27;,</span>
+<span class="line" id="L355"><span class="ln">355</span>                                              &quot;the surface convection zone&#x27;s base as CRRECT keeps it (its SAVE&#x27;d &quot;</span>
+<span class="line" id="L356"><span class="ln">356</span>                                              &quot;JENV, from MIX at levels 3 and 4)&quot;, module=&#x27;crrect&#x27;, role=&#x27;carried&#x27;,</span>
+<span class="line" id="L357"><span class="ln">357</span>                                              attr=&#x27;jenv&#x27;)</span>
+<span class="line" id="L358"><span class="ln">358</span>    solver_core_shell: int = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;jcore (crrect)&#x27;, 0, &#x27;shell index&#x27;,</span>
+<span class="line" id="L359"><span class="ln">359</span>                                     &quot;the core&#x27;s edge as CRRECT keeps it (its SAVE&#x27;d JCORE, from MIX at levels 3 &quot;</span>
+<span class="line" id="L360"><span class="ln">360</span>                                     &#x27;and 4; read nowhere)&#x27;, module=&#x27;crrect&#x27;, role=&#x27;work&#x27;, attr=&#x27;jcore&#x27;)</span>
+<span class="line" id="L361"><span class="ln">361</span></span>
+<span class="line" id="L362"><span class="ln">362</span>    # The copy test: the opacity tables interpolated to the surface composition are rebuilt only when the</span>
+<span class="line" id="L363"><span class="ln">363</span>    # composition moves by more than a tolerance (getalex06.f: 1D-8 in X or Z; getopal95.f: 1D-4 in X), so the table</span>
+<span class="line" id="L364"><span class="ln">364</span>    # a run built earlier serves later points, and its bits reach later results: carried values, not a cache.</span>
+<span class="line" id="L365"><span class="ln">365</span>    molecular_opacity_table: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;capalex06&#x27;, (86, 20), &#x27;log10 cm^2 g^-1&#x27;,</span>
+<span class="line" id="L366"><span class="ln">366</span>                                                 &quot;Ferguson et al. 2005 (ALEX06) molecular log kappa at &quot;</span>
+<span class="line" id="L367"><span class="ln">367</span>                                                 &quot;(molecular_table_x, molecular_table_z) (ALEX06TAB)&quot;,</span>
+<span class="line" id="L368"><span class="ln">368</span>                                                 module=&#x27;alot06_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L369"><span class="ln">369</span>    molecular_table_x: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;xe&#x27;, 0.0, &#x27;mass fraction&#x27;, &quot;the X of molecular_opacity_table&quot;,</span>
+<span class="line" id="L370"><span class="ln">370</span>                                       module=&#x27;alot06_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L371"><span class="ln">371</span>    molecular_table_z: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;ze&#x27;, 0.0, &#x27;mass fraction&#x27;, &quot;the Z of molecular_opacity_table&quot;,</span>
+<span class="line" id="L372"><span class="ln">372</span>                                       module=&#x27;alot06_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L373"><span class="ln">373</span>    surface_opal_table: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;cappae&#x27;, (71, 20), &#x27;log10 cm^2 g^-1&#x27;,</span>
+<span class="line" id="L374"><span class="ln">374</span>                                            &quot;OPAL 1995 log kappa at X = surface_opal_table_x, Z = ZTAB (OP95XTAB)&quot;,</span>
+<span class="line" id="L375"><span class="ln">375</span>                                            module=&#x27;llot95e_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L376"><span class="ln">376</span>    surface_opal_table_x: float = <a href="#def-_scalar" title="_scalar in new/state.py">_scalar</a>(&#x27;xop95&#x27;, 0.0, &#x27;mass fraction&#x27;, &quot;the X of surface_opal_table&quot;,</span>
+<span class="line" id="L377"><span class="ln">377</span>                                          module=&#x27;llot95e_mod&#x27;, role=&#x27;carried&#x27;)</span>
+<span class="line" id="L378"><span class="ln">378</span></span>
+<span class="line" id="L379"><span class="ln">379</span>    # --- OOP netcomp (Nov 18, 2026): the network&#x27;s carried values, physic&#x27;s derived profiles ----------------------</span>
+<span class="line" id="L380"><span class="ln">380</span>    network_saved: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;ssv&#x27;, (18,), &#x27;&#x27;, &quot;engeb&#x27;s SAVE&#x27;d scalars (F1-F4, RHO, T9, T9M1, T9M12, &quot;</span>
+<span class="line" id="L381"><span class="ln">381</span>                                       &#x27;T9M13, T9M23, T9P13, TM1, XXL8, Z58, Z28, BE7PROTON, BE7ELECTRON, CONVERT)&#x27;,</span>
+<span class="line" id="L382"><span class="ln">382</span>                                       module=&#x27;engeb&#x27;, role=&#x27;carried&#x27;, attr=&#x27;_ssv&#x27;,</span>
+<span class="line" id="L383"><span class="ln">383</span>                                       unsure=&#x27;read only below TCUT(1) (stale there: the suspected bug on engeb.f\&#x27;s &#x27;</span>
+<span class="line" id="L384"><span class="ln">384</span>                                              &#x27;page); changes the neutrino-flux output when TCUT(1) &gt; 6&#x27;)</span>
+<span class="line" id="L385"><span class="ln">385</span>    mean_molecular_weight: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;hamu&#x27;, (SHELLS,), &#x27;&#x27;, &#x27;mean molecular weight, fully ionized (PHYSIC)&#x27;,</span>
+<span class="line" id="L386"><span class="ln">386</span>                                               module=&#x27;temp_mod&#x27;)</span>
+<span class="line" id="L387"><span class="ln">387</span>    thermal_diffusivity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;thdif&#x27;, (SHELLS,), &#x27;cm^2 s^-1&#x27;, &#x27;radiative thermal diffusivity (VISCOS)&#x27;,</span>
+<span class="line" id="L388"><span class="ln">388</span>                                             module=&#x27;temp_mod&#x27;, unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L389"><span class="ln">389</span>    viscosity: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;visc&#x27;, (SHELLS,), &#x27;cm^2 s^-1&#x27;, &#x27;kinematic viscosity (VISCOS)&#x27;, module=&#x27;temp_mod&#x27;,</span>
+<span class="line" id="L390"><span class="ln">390</span>                                   unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L391"><span class="ln">391</span>    shear_limit: np.ndarray = <a href="#def-_array" title="_array in new/state.py">_array</a>(&#x27;qwrmax&#x27;, (SHELLS,), &#x27;rad s^-1&#x27;,</span>
+<span class="line" id="L392"><span class="ln">392</span>                                     &#x27;largest dOmega/dln r stable against shear (PHYSIC)&#x27;, module=&#x27;dwmax_mod&#x27;,</span>
+<span class="line" id="L393"><span class="ln">393</span>                                     unsure=&#x27;units not checked&#x27;)</span>
+<span class="line" id="L394"><span class="ln">394</span></span>
+<span class="line" id="L395"><span class="ln">395</span>    # ------------------------------------------------------------------------------------------------------------</span>
+<span class="line" id="L396"><span class="ln">396</span></span>
+<span class="line" id="L397"><span class="ln">397</span>    def __post_init__(self) -&gt; None:</span>
+<span class="line" id="L398"><span class="ln">398</span>        # Step 1: allocate every array left as None, as zeros of its shape and dtype.</span>
+<span class="line" id="L399"><span class="ln">399</span>        for f in dataclasses.fields(self):</span>
+<span class="line" id="L400"><span class="ln">400</span>            meta = f.metadata</span>
+<span class="line" id="L401"><span class="ln">401</span>            if meta and meta[&#x27;shape&#x27;] and getattr(self, f.name) is None:</span>
+<span class="line" id="L402"><span class="ln">402</span>                shape = tuple(self.jmax + 1 if s == SHELLS else s for s in meta[&#x27;shape&#x27;])</span>
+<span class="line" id="L403"><span class="ln">403</span>                setattr(self, f.name, np.zeros(shape, dtype=meta[&#x27;dtype&#x27;]))</span>
+<span class="line" id="L404"><span class="ln">404</span>                if meta.get(&#x27;initial&#x27;) is not None:         # OOP eos: YREC&#x27;s DATA</span>
+<span class="line" id="L405"><span class="ln">405</span>                    getattr(self, f.name)[...] = meta[&#x27;initial&#x27;]</span>
+<span class="line" id="L406"><span class="ln">406</span></span>
+<span class="line" id="L407"><span class="ln">407</span>    @classmethod</span>
+<span class="line" id="L408"><span class="ln">408</span>    def fields(cls) -&gt; list[tuple[str, dict]]:</span>
+<span class="line" id="L409"><span class="ln">409</span>        &quot;&quot;&quot;The fields with metadata (all but `jmax`), as (name, metadata) pairs in order.&quot;&quot;&quot;</span>
+<span class="line" id="L410"><span class="ln">410</span></span>
+<span class="line" id="L411"><span class="ln">411</span>        return [(f.name, dict(f.metadata)) for f in dataclasses.fields(cls) if f.metadata]</span>
+<span class="line" id="L412"><span class="ln">412</span></span>
+<span class="line" id="L413"><span class="ln">413</span>    def assign(self, other: State) -&gt; None:</span>
+<span class="line" id="L414"><span class="ln">414</span>        &quot;&quot;&quot;Other&#x27;s values into this State, in place: arrays copied into this State&#x27;s own arrays (so that</span>
+<span class="line" id="L415"><span class="ln">415</span>        whatever shares them, pyrec&#x27;s modules and its kernels&#x27; tuples, sees the new values), scalars set.&quot;&quot;&quot;</span>
+<span class="line" id="L416"><span class="ln">416</span></span>
+<span class="line" id="L417"><span class="ln">417</span>        arrays, scalars = self._names()</span>
+<span class="line" id="L418"><span class="ln">418</span>        for name in arrays:</span>
+<span class="line" id="L419"><span class="ln">419</span>            np.copyto(getattr(self, name), getattr(other, name))</span>
+<span class="line" id="L420"><span class="ln">420</span>        for name in scalars:</span>
+<span class="line" id="L421"><span class="ln">421</span>            setattr(self, name, getattr(other, name))</span>
+<span class="line" id="L422"><span class="ln">422</span></span>
+<span class="line" id="L423"><span class="ln">423</span>    def copy(self) -&gt; State:</span>
+<span class="line" id="L424"><span class="ln">424</span>        &quot;&quot;&quot;A deep copy: every array copied, scalars as they are.&quot;&quot;&quot;</span>
+<span class="line" id="L425"><span class="ln">425</span></span>
+<span class="line" id="L426"><span class="ln">426</span>        return dataclasses.replace(self, **{name: getattr(self, name).copy() for name in self._names()[0]})</span>
+<span class="line" id="L427"><span class="ln">427</span></span>
+<span class="line" id="L428"><span class="ln">428</span>    @classmethod</span>
+<span class="line" id="L429"><span class="ln">429</span>    def _names(cls) -&gt; tuple[tuple[str, ...], tuple[str, ...]]:</span>
+<span class="line" id="L430"><span class="ln">430</span>        &quot;&quot;&quot;The names of the array fields and of the scalar fields, in order (worked out once: copy and assign run</span>
+<span class="line" id="L431"><span class="ln">431</span>        at every step).&quot;&quot;&quot;</span>
+<span class="line" id="L432"><span class="ln">432</span></span>
+<span class="line" id="L433"><span class="ln">433</span>        if &#x27;_NAMES&#x27; not in cls.__dict__:</span>
+<span class="line" id="L434"><span class="ln">434</span>            fields = cls.fields()</span>
+<span class="line" id="L435"><span class="ln">435</span>            cls._NAMES = (tuple(n for n, meta in fields if meta[&#x27;shape&#x27;]),</span>
+<span class="line" id="L436"><span class="ln">436</span>                          tuple(n for n, meta in fields if not meta[&#x27;shape&#x27;]))</span>
+<span class="line" id="L437"><span class="ln">437</span>        return cls._NAMES</span>
+<span class="line" id="L438"><span class="ln">438</span></span>
+<span class="line" id="L439"><span class="ln">439</span>    def differences(self, other: State) -&gt; list[str]:</span>
+<span class="line" id="L440"><span class="ln">440</span>        &quot;&quot;&quot;The fields whose values differ byte for byte (dtype, shape, and bytes; type for scalars).</span>
+<span class="line" id="L441"><span class="ln">441</span></span>
+<span class="line" id="L442"><span class="ln">442</span>        Parameters</span>
+<span class="line" id="L443"><span class="ln">443</span>        ----------</span>
+<span class="line" id="L444"><span class="ln">444</span>        other : State</span>
+<span class="line" id="L445"><span class="ln">445</span></span>
+<span class="line" id="L446"><span class="ln">446</span>        Returns</span>
+<span class="line" id="L447"><span class="ln">447</span>        -------</span>
+<span class="line" id="L448"><span class="ln">448</span>        list of str</span>
+<span class="line" id="L449"><span class="ln">449</span>            The names of the differing fields; empty when the states are equal.</span>
+<span class="line" id="L450"><span class="ln">450</span></span>
+<span class="line" id="L451"><span class="ln">451</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L452"><span class="ln">452</span>        out = [] if self.jmax == other.jmax else [&#x27;jmax&#x27;]</span>
+<span class="line" id="L453"><span class="ln">453</span>        for name, _ in self.fields():</span>
+<span class="line" id="L454"><span class="ln">454</span>            a, b = getattr(self, name), getattr(other, name)</span>
+<span class="line" id="L455"><span class="ln">455</span>            if not _same_bytes(a, b):</span>
+<span class="line" id="L456"><span class="ln">456</span>                out.append(name)</span>
+<span class="line" id="L457"><span class="ln">457</span>        return out</span>
+<span class="line" id="L458"><span class="ln">458</span></span>
+<span class="line" id="L459"><span class="ln">459</span>    def equals(self, other: State) -&gt; bool:</span>
+<span class="line" id="L460"><span class="ln">460</span>        &quot;&quot;&quot;Whether two states are byte-for-byte equal (NaNs equal if their bits are; 0.0 differs from -0.0).&quot;&quot;&quot;</span>
+<span class="line" id="L461"><span class="ln">461</span></span>
+<span class="line" id="L462"><span class="ln">462</span>        return not self.differences(other)</span>
+<span class="line" id="L463"><span class="ln">463</span></span>
+<span class="line" id="L464"><span class="ln">464</span>    def to_npz(self, path: str | Path) -&gt; None:</span>
+<span class="line" id="L465"><span class="ln">465</span>        &quot;&quot;&quot;Save every field, exactly, in one uncompressed NPZ file.</span>
+<span class="line" id="L466"><span class="ln">466</span></span>
+<span class="line" id="L467"><span class="ln">467</span>        Parameters</span>
+<span class="line" id="L468"><span class="ln">468</span>        ----------</span>
+<span class="line" id="L469"><span class="ln">469</span>        path : str or Path</span>
+<span class="line" id="L470"><span class="ln">470</span>            The file; NumPy adds &#x27;.npz&#x27; if missing.</span>
+<span class="line" id="L471"><span class="ln">471</span></span>
+<span class="line" id="L472"><span class="ln">472</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L473"><span class="ln">473</span>        data = {&#x27;__format__&#x27;: np.int64(NPZ_FORMAT), &#x27;jmax&#x27;: np.int64(self.jmax)}</span>
+<span class="line" id="L474"><span class="ln">474</span>        for name, _ in self.fields():</span>
+<span class="line" id="L475"><span class="ln">475</span>            data[name] = np.asarray(getattr(self, name))</span>
+<span class="line" id="L476"><span class="ln">476</span>        np.savez(path, **data)</span>
+<span class="line" id="L477"><span class="ln">477</span></span>
+<span class="line" id="L478"><span class="ln">478</span>    @classmethod</span>
+<span class="line" id="L479"><span class="ln">479</span>    def from_npz(cls, path: str | Path) -&gt; State:</span>
+<span class="line" id="L480"><span class="ln">480</span>        &quot;&quot;&quot;Load a state saved by `to_npz`; scalars come back as Python bool, int, float or str.</span>
+<span class="line" id="L481"><span class="ln">481</span></span>
+<span class="line" id="L482"><span class="ln">482</span>        Parameters</span>
+<span class="line" id="L483"><span class="ln">483</span>        ----------</span>
+<span class="line" id="L484"><span class="ln">484</span>        path : str or Path</span>
+<span class="line" id="L485"><span class="ln">485</span></span>
+<span class="line" id="L486"><span class="ln">486</span>        Returns</span>
+<span class="line" id="L487"><span class="ln">487</span>        -------</span>
+<span class="line" id="L488"><span class="ln">488</span>        State</span>
+<span class="line" id="L489"><span class="ln">489</span></span>
+<span class="line" id="L490"><span class="ln">490</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L491"><span class="ln">491</span>        with np.load(path, allow_pickle=False) as npz:</span>
+<span class="line" id="L492"><span class="ln">492</span>            if int(npz[&#x27;__format__&#x27;]) != NPZ_FORMAT:</span>
+<span class="line" id="L493"><span class="ln">493</span>                raise ValueError(f&quot;{path}: NPZ format {int(npz[&#x27;__format__&#x27;])}, expected {NPZ_FORMAT}&quot;)</span>
+<span class="line" id="L494"><span class="ln">494</span>            values = {&#x27;jmax&#x27;: int(npz[&#x27;jmax&#x27;])}</span>
+<span class="line" id="L495"><span class="ln">495</span>            for name, meta in cls.fields():</span>
+<span class="line" id="L496"><span class="ln">496</span>                arr = npz[name]</span>
+<span class="line" id="L497"><span class="ln">497</span>                values[name] = arr.copy() if meta[&#x27;shape&#x27;] else meta[&#x27;dtype&#x27;](arr[()])</span>
+<span class="line" id="L498"><span class="ln">498</span>        return cls(**values)</span></pre></details>
+</section>
+<section class='def' id='def-State.__post_init__'><h3><span class='kind'>method</span>State.__post_init__</h3>
+<p class='muted'>lines 397–405</p>
+<pre>def __post_init__(self) -&gt; None:</pre>
+
+<details><summary>External calls (6)</summary><p><code>dataclasses.fields</code>, <code>getattr</code> ×2, <code>meta.get</code>, <code>numpy.zeros</code>, <code>setattr</code>, <code>tuple</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L397"><span class="ln">397</span>    def __post_init__(self) -&gt; None:</span>
+<span class="line" id="L398"><span class="ln">398</span>        # Step 1: allocate every array left as None, as zeros of its shape and dtype.</span>
+<span class="line" id="L399"><span class="ln">399</span>        for f in dataclasses.fields(self):</span>
+<span class="line" id="L400"><span class="ln">400</span>            meta = f.metadata</span>
+<span class="line" id="L401"><span class="ln">401</span>            if meta and meta[&#x27;shape&#x27;] and getattr(self, f.name) is None:</span>
+<span class="line" id="L402"><span class="ln">402</span>                shape = tuple(self.jmax + 1 if s == SHELLS else s for s in meta[&#x27;shape&#x27;])</span>
+<span class="line" id="L403"><span class="ln">403</span>                setattr(self, f.name, np.zeros(shape, dtype=meta[&#x27;dtype&#x27;]))</span>
+<span class="line" id="L404"><span class="ln">404</span>                if meta.get(&#x27;initial&#x27;) is not None:         # OOP eos: YREC&#x27;s DATA</span>
+<span class="line" id="L405"><span class="ln">405</span>                    getattr(self, f.name)[...] = meta[&#x27;initial&#x27;]</span></pre></details>
+</section>
+<section class='def' id='def-State.fields'><h3><span class='kind'>method</span>State.fields</h3>
+<p class='muted'>lines 408–411</p>
+<pre>def fields(cls) -&gt; list[tuple[str, dict]]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The fields with metadata (all but `jmax`), as (name, metadata) pairs in order.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State._names'>State._names</a></li>
+<li><a href='#def-State.differences'>State.differences</a></li>
+<li><a href='#def-State.from_npz'>State.from_npz</a></li>
+<li><a href='#def-State.to_npz'>State.to_npz</a></li>
+<li><a href='#def-name_table'>name_table</a></li>
+<li><a href='../../yrec-map/new/atmosphere/default.py.html#def-_yrec_fields'>_yrec_fields</a> <span class='muted'>(new/atmosphere/default.py)</span></li>
+<li><a href='../../yrec-map/new/bridge.py.html#def-_module_level_'>(module level)</a> <span class='muted'>(new/bridge.py)</span> ×3</li>
+<li><a href='../../yrec-map/new/convection/default.py.html#def-_yrec_fields'>_yrec_fields</a> <span class='muted'>(new/convection/default.py)</span></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>dataclasses.fields</code>, <code>dict</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L408"><span class="ln">408</span>    def fields(cls) -&gt; list[tuple[str, dict]]:</span>
+<span class="line" id="L409"><span class="ln">409</span>        &quot;&quot;&quot;The fields with metadata (all but `jmax`), as (name, metadata) pairs in order.&quot;&quot;&quot;</span>
+<span class="line" id="L410"><span class="ln">410</span></span>
+<span class="line" id="L411"><span class="ln">411</span>        return [(f.name, dict(f.metadata)) for f in dataclasses.fields(cls) if f.metadata]</span></pre></details>
+</section>
+<section class='def' id='def-State.assign'><h3><span class='kind'>method</span>State.assign</h3>
+<p class='muted'>lines 413–421</p>
+<pre>def assign(self, other: State) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Other&#x27;s values into this State, in place: arrays copied into this State&#x27;s own arrays (so that
+whatever shares them, pyrec&#x27;s modules and its kernels&#x27; tuples, sees the new values), scalars set.</pre></details>
+
+
+<details><summary>External calls (3)</summary><p><code>getattr</code> ×3, <code>numpy.copyto</code>, <code>setattr</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L413"><span class="ln">413</span>    def assign(self, other: State) -&gt; None:</span>
+<span class="line" id="L414"><span class="ln">414</span>        &quot;&quot;&quot;Other&#x27;s values into this State, in place: arrays copied into this State&#x27;s own arrays (so that</span>
+<span class="line" id="L415"><span class="ln">415</span>        whatever shares them, pyrec&#x27;s modules and its kernels&#x27; tuples, sees the new values), scalars set.&quot;&quot;&quot;</span>
+<span class="line" id="L416"><span class="ln">416</span></span>
+<span class="line" id="L417"><span class="ln">417</span>        arrays, scalars = self.<a href="#def-State._names" title="State._names in new/state.py">_names</a>()</span>
+<span class="line" id="L418"><span class="ln">418</span>        for name in arrays:</span>
+<span class="line" id="L419"><span class="ln">419</span>            np.copyto(getattr(self, name), getattr(other, name))</span>
+<span class="line" id="L420"><span class="ln">420</span>        for name in scalars:</span>
+<span class="line" id="L421"><span class="ln">421</span>            setattr(self, name, getattr(other, name))</span></pre></details>
+</section>
+<section class='def' id='def-State.copy'><h3><span class='kind'>method</span>State.copy</h3>
+<p class='muted'>lines 423–426</p>
+<pre>def copy(self) -&gt; State:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A deep copy: every array copied, scalars as they are.</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>dataclasses.replace</code>, <code>getattr</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L423"><span class="ln">423</span>    def copy(self) -&gt; State:</span>
+<span class="line" id="L424"><span class="ln">424</span>        &quot;&quot;&quot;A deep copy: every array copied, scalars as they are.&quot;&quot;&quot;</span>
+<span class="line" id="L425"><span class="ln">425</span></span>
+<span class="line" id="L426"><span class="ln">426</span>        return dataclasses.replace(self, **{name: getattr(self, name).copy() for name in self.<a href="#def-State._names" title="State._names in new/state.py">_names</a>()[0]})</span></pre></details>
+</section>
+<section class='def' id='def-State._names'><h3><span class='kind'>method</span>State._names</h3>
+<p class='muted'>lines 429–437</p>
+<pre>def _names(cls) -&gt; tuple[tuple[str, ...], tuple[str, ...]]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The names of the array fields and of the scalar fields, in order (worked out once: copy and assign run
+at every step).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State.assign'>State.assign</a></li>
+<li><a href='#def-State.copy'>State.copy</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>tuple</code> ×2</p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L429"><span class="ln">429</span>    def _names(cls) -&gt; tuple[tuple[str, ...], tuple[str, ...]]:</span>
+<span class="line" id="L430"><span class="ln">430</span>        &quot;&quot;&quot;The names of the array fields and of the scalar fields, in order (worked out once: copy and assign run</span>
+<span class="line" id="L431"><span class="ln">431</span>        at every step).&quot;&quot;&quot;</span>
+<span class="line" id="L432"><span class="ln">432</span></span>
+<span class="line" id="L433"><span class="ln">433</span>        if &#x27;_NAMES&#x27; not in cls.__dict__:</span>
+<span class="line" id="L434"><span class="ln">434</span>            fields = cls.<a href="#def-State.fields" title="State.fields in new/state.py">fields</a>()</span>
+<span class="line" id="L435"><span class="ln">435</span>            cls._NAMES = (tuple(n for n, meta in fields if meta[&#x27;shape&#x27;]),</span>
+<span class="line" id="L436"><span class="ln">436</span>                          tuple(n for n, meta in fields if not meta[&#x27;shape&#x27;]))</span>
+<span class="line" id="L437"><span class="ln">437</span>        return cls._NAMES</span></pre></details>
+</section>
+<section class='def' id='def-State.differences'><h3><span class='kind'>method</span>State.differences</h3>
+<p class='muted'>lines 439–457</p>
+<pre>def differences(self, other: State) -&gt; list[str]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The fields whose values differ byte for byte (dtype, shape, and bytes; type for scalars).
+
+Parameters
+----------
+other : State
+
+Returns
+-------
+list of str
+    The names of the differing fields; empty when the states are equal.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State.equals'>State.equals</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>getattr</code> ×2, <code>out.append</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_same_bytes' title='_same_bytes in new/state.py'>_same_bytes</a><a class='at' href='#L455' title='the call, line 455'>455</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L439"><span class="ln">439</span>    def differences(self, other: State) -&gt; list[str]:</span>
+<span class="line" id="L440"><span class="ln">440</span>        &quot;&quot;&quot;The fields whose values differ byte for byte (dtype, shape, and bytes; type for scalars).</span>
+<span class="line" id="L441"><span class="ln">441</span></span>
+<span class="line" id="L442"><span class="ln">442</span>        Parameters</span>
+<span class="line" id="L443"><span class="ln">443</span>        ----------</span>
+<span class="line" id="L444"><span class="ln">444</span>        other : State</span>
+<span class="line" id="L445"><span class="ln">445</span></span>
+<span class="line" id="L446"><span class="ln">446</span>        Returns</span>
+<span class="line" id="L447"><span class="ln">447</span>        -------</span>
+<span class="line" id="L448"><span class="ln">448</span>        list of str</span>
+<span class="line" id="L449"><span class="ln">449</span>            The names of the differing fields; empty when the states are equal.</span>
+<span class="line" id="L450"><span class="ln">450</span></span>
+<span class="line" id="L451"><span class="ln">451</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L452"><span class="ln">452</span>        out = [] if self.jmax == other.jmax else [&#x27;jmax&#x27;]</span>
+<span class="line" id="L453"><span class="ln">453</span>        for name, _ in self.<a href="#def-State.fields" title="State.fields in new/state.py">fields</a>():</span>
+<span class="line" id="L454"><span class="ln">454</span>            a, b = getattr(self, name), getattr(other, name)</span>
+<span class="line" id="L455"><span class="ln">455</span>            if not <a href="#def-_same_bytes" title="_same_bytes in new/state.py">_same_bytes</a>(a, b):</span>
+<span class="line" id="L456"><span class="ln">456</span>                out.append(name)</span>
+<span class="line" id="L457"><span class="ln">457</span>        return out</span></pre></details>
+</section>
+<section class='def' id='def-State.equals'><h3><span class='kind'>method</span>State.equals</h3>
+<p class='muted'>lines 459–462</p>
+<pre>def equals(self, other: State) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether two states are byte-for-byte equal (NaNs equal if their bits are; 0.0 differs from -0.0).</pre></details>
+
+
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L459"><span class="ln">459</span>    def equals(self, other: State) -&gt; bool:</span>
+<span class="line" id="L460"><span class="ln">460</span>        &quot;&quot;&quot;Whether two states are byte-for-byte equal (NaNs equal if their bits are; 0.0 differs from -0.0).&quot;&quot;&quot;</span>
+<span class="line" id="L461"><span class="ln">461</span></span>
+<span class="line" id="L462"><span class="ln">462</span>        return not self.<a href="#def-State.differences" title="State.differences in new/state.py">differences</a>(other)</span></pre></details>
+</section>
+<section class='def' id='def-State.to_npz'><h3><span class='kind'>method</span>State.to_npz</h3>
+<p class='muted'>lines 464–476</p>
+<pre>def to_npz(self, path: str | Path) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Save every field, exactly, in one uncompressed NPZ file.
+
+Parameters
+----------
+path : str or Path
+    The file; NumPy adds &#x27;.npz&#x27; if missing.</pre></details>
+
+
+<details><summary>External calls (4)</summary><p><code>getattr</code>, <code>numpy.asarray</code>, <code>numpy.int64</code> ×2, <code>numpy.savez</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L464"><span class="ln">464</span>    def to_npz(self, path: str | Path) -&gt; None:</span>
+<span class="line" id="L465"><span class="ln">465</span>        &quot;&quot;&quot;Save every field, exactly, in one uncompressed NPZ file.</span>
+<span class="line" id="L466"><span class="ln">466</span></span>
+<span class="line" id="L467"><span class="ln">467</span>        Parameters</span>
+<span class="line" id="L468"><span class="ln">468</span>        ----------</span>
+<span class="line" id="L469"><span class="ln">469</span>        path : str or Path</span>
+<span class="line" id="L470"><span class="ln">470</span>            The file; NumPy adds &#x27;.npz&#x27; if missing.</span>
+<span class="line" id="L471"><span class="ln">471</span></span>
+<span class="line" id="L472"><span class="ln">472</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L473"><span class="ln">473</span>        data = {&#x27;__format__&#x27;: np.int64(NPZ_FORMAT), &#x27;jmax&#x27;: np.int64(self.jmax)}</span>
+<span class="line" id="L474"><span class="ln">474</span>        for name, _ in self.<a href="#def-State.fields" title="State.fields in new/state.py">fields</a>():</span>
+<span class="line" id="L475"><span class="ln">475</span>            data[name] = np.asarray(getattr(self, name))</span>
+<span class="line" id="L476"><span class="ln">476</span>        np.savez(path, **data)</span></pre></details>
+</section>
+<section class='def' id='def-State.from_npz'><h3><span class='kind'>method</span>State.from_npz</h3>
+<p class='muted'>lines 479–498</p>
+<pre>def from_npz(cls, path: str | Path) -&gt; State:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Load a state saved by `to_npz`; scalars come back as Python bool, int, float or str.
+
+Parameters
+----------
+path : str or Path
+
+Returns
+-------
+State</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/model.py.html#def-Model.from_npz'>Model.from_npz</a> <span class='muted'>(new/model.py)</span></li>
+<li><a href='../../yrec-map/new/runner.py.html#def-_run_child'>_run_child</a> <span class='muted'>(new/runner.py)</span></li>
+</ul>
+<details><summary>External calls (5)</summary><p><code>ValueError</code>, <code>arr.copy</code>, <code>cls</code>, <code>int</code> ×3, <code>numpy.load</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L479"><span class="ln">479</span>    def from_npz(cls, path: str | Path) -&gt; State:</span>
+<span class="line" id="L480"><span class="ln">480</span>        &quot;&quot;&quot;Load a state saved by `to_npz`; scalars come back as Python bool, int, float or str.</span>
+<span class="line" id="L481"><span class="ln">481</span></span>
+<span class="line" id="L482"><span class="ln">482</span>        Parameters</span>
+<span class="line" id="L483"><span class="ln">483</span>        ----------</span>
+<span class="line" id="L484"><span class="ln">484</span>        path : str or Path</span>
+<span class="line" id="L485"><span class="ln">485</span></span>
+<span class="line" id="L486"><span class="ln">486</span>        Returns</span>
+<span class="line" id="L487"><span class="ln">487</span>        -------</span>
+<span class="line" id="L488"><span class="ln">488</span>        State</span>
+<span class="line" id="L489"><span class="ln">489</span></span>
+<span class="line" id="L490"><span class="ln">490</span>        &quot;&quot;&quot;</span>
+<span class="line" id="L491"><span class="ln">491</span>        with np.load(path, allow_pickle=False) as npz:</span>
+<span class="line" id="L492"><span class="ln">492</span>            if int(npz[&#x27;__format__&#x27;]) != NPZ_FORMAT:</span>
+<span class="line" id="L493"><span class="ln">493</span>                raise ValueError(f&quot;{path}: NPZ format {int(npz[&#x27;__format__&#x27;])}, expected {NPZ_FORMAT}&quot;)</span>
+<span class="line" id="L494"><span class="ln">494</span>            values = {&#x27;jmax&#x27;: int(npz[&#x27;jmax&#x27;])}</span>
+<span class="line" id="L495"><span class="ln">495</span>            for name, meta in cls.<a href="#def-State.fields" title="State.fields in new/state.py">fields</a>():</span>
+<span class="line" id="L496"><span class="ln">496</span>                arr = npz[name]</span>
+<span class="line" id="L497"><span class="ln">497</span>                values[name] = arr.copy() if meta[&#x27;shape&#x27;] else meta[&#x27;dtype&#x27;](arr[()])</span>
+<span class="line" id="L498"><span class="ln">498</span>        return cls(**values)</span></pre></details>
+</section>
+<section class='def' id='def-_same_bytes'><h3><span id="L499"></span><span id="L500"></span><span class='kind'>function</span>_same_bytes</h3>
+<p class='muted'>lines 501–511</p>
+<pre>def _same_bytes(a, b) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether two field values are equal byte for byte.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-State.differences'>State.differences</a></li>
+</ul>
+<details><summary>External calls (5)</summary><p><code>a.tobytes</code>, <code>b.tobytes</code>, <code>isinstance</code> ×5, <code>numpy.float64</code> ×2, <code>type</code> ×2</p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L501"><span class="ln">501</span>def _same_bytes(a, b) -&gt; bool:</span>
+<span class="line" id="L502"><span class="ln">502</span>    &quot;&quot;&quot;Whether two field values are equal byte for byte.&quot;&quot;&quot;</span>
+<span class="line" id="L503"><span class="ln">503</span></span>
+<span class="line" id="L504"><span class="ln">504</span>    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):</span>
+<span class="line" id="L505"><span class="ln">505</span>        return (isinstance(a, np.ndarray) and isinstance(b, np.ndarray) and a.dtype == b.dtype</span>
+<span class="line" id="L506"><span class="ln">506</span>                and a.shape == b.shape and a.tobytes() == b.tobytes())</span>
+<span class="line" id="L507"><span class="ln">507</span>    if type(a) is not type(b):</span>
+<span class="line" id="L508"><span class="ln">508</span>        return False</span>
+<span class="line" id="L509"><span class="ln">509</span>    if isinstance(a, float):</span>
+<span class="line" id="L510"><span class="ln">510</span>        return np.float64(a).tobytes() == np.float64(b).tobytes()</span>
+<span class="line" id="L511"><span class="ln">511</span>    return a == b</span></pre></details>
+</section>
+<section class='def' id='def-name_table'><h3><span id="L512"></span><span id="L513"></span><span class='kind'>function</span>name_table</h3>
+<p class='muted'>lines 514–528</p>
+<pre>def name_table() -&gt; list[dict]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The fields&#x27; mapping to YREC&#x27;s names, for the glossary.
+
+Returns
+-------
+list of dict
+    One per field, in order: &#x27;name&#x27;, &#x27;yrec&#x27;, &#x27;module&#x27;, &#x27;shape&#x27;, &#x27;units&#x27;, &#x27;role&#x27;, &#x27;meaning&#x27;, &#x27;unsure&#x27;.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-name_table_markdown'>name_table_markdown</a></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>dict</code>, <code>rows.append</code>, <code>str</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L514"><span class="ln">514</span>def name_table() -&gt; list[dict]:</span>
+<span class="line" id="L515"><span class="ln">515</span>    &quot;&quot;&quot;The fields&#x27; mapping to YREC&#x27;s names, for the glossary.</span>
+<span class="line" id="L516"><span class="ln">516</span></span>
+<span class="line" id="L517"><span class="ln">517</span>    Returns</span>
+<span class="line" id="L518"><span class="ln">518</span>    -------</span>
+<span class="line" id="L519"><span class="ln">519</span>    list of dict</span>
+<span class="line" id="L520"><span class="ln">520</span>        One per field, in order: &#x27;name&#x27;, &#x27;yrec&#x27;, &#x27;module&#x27;, &#x27;shape&#x27;, &#x27;units&#x27;, &#x27;role&#x27;, &#x27;meaning&#x27;, &#x27;unsure&#x27;.</span>
+<span class="line" id="L521"><span class="ln">521</span></span>
+<span class="line" id="L522"><span class="ln">522</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L523"><span class="ln">523</span>    rows = []</span>
+<span class="line" id="L524"><span class="ln">524</span>    for name, meta in State.<a href="#def-State.fields" title="State.fields in new/state.py">fields</a>():</span>
+<span class="line" id="L525"><span class="ln">525</span>        shape = &#x27;, &#x27;.join(&#x27;JSON&#x27; if s == SHELLS else str(s - 1) for s in meta[&#x27;shape&#x27;])</span>
+<span class="line" id="L526"><span class="ln">526</span>        rows.append(dict(name=name, yrec=meta[&#x27;yrec&#x27;], module=meta[&#x27;module&#x27;], shape=f&quot;({shape})&quot; if shape else &#x27;&#x27;,</span>
+<span class="line" id="L527"><span class="ln">527</span>                         units=meta[&#x27;units&#x27;], role=meta[&#x27;role&#x27;], meaning=meta[&#x27;meaning&#x27;], unsure=meta[&#x27;unsure&#x27;]))</span>
+<span class="line" id="L528"><span class="ln">528</span>    return rows</span></pre></details>
+</section>
+<section class='def' id='def-name_table_markdown'><h3><span id="L529"></span><span id="L530"></span><span class='kind'>function</span>name_table_markdown</h3>
+<p class='muted'>lines 531–539</p>
+<pre>def name_table_markdown() -&gt; str:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The mapping as a Markdown table (Fortran shapes: JSON for the shells, sizes without pyrec&#x27;s extra element).</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>lines.append</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-name_table' title='name_table in new/state.py'>name_table</a><a class='at' href='#L536' title='the call, line 536'>536</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L531"><span class="ln">531</span>def name_table_markdown() -&gt; str:</span>
+<span class="line" id="L532"><span class="ln">532</span>    &quot;&quot;&quot;The mapping as a Markdown table (Fortran shapes: JSON for the shells, sizes without pyrec&#x27;s extra element).&quot;&quot;&quot;</span>
+<span class="line" id="L533"><span class="ln">533</span></span>
+<span class="line" id="L534"><span class="ln">534</span>    lines = [&#x27;| pyrec_oop | YREC | Where | Shape | Units | Role | Meaning | Unsure |&#x27;,</span>
+<span class="line" id="L535"><span class="ln">535</span>             &#x27;| --- | --- | --- | --- | --- | --- | --- | --- |&#x27;]</span>
+<span class="line" id="L536"><span class="ln">536</span>    for r in <a href="#def-name_table" title="name_table in new/state.py">name_table</a>():</span>
+<span class="line" id="L537"><span class="ln">537</span>        lines.append(f&quot;| `{r[&#x27;name&#x27;]}` | `{r[&#x27;yrec&#x27;]}` | {r[&#x27;module&#x27;]} | {r[&#x27;shape&#x27;]} | {r[&#x27;units&#x27;]} | {r[&#x27;role&#x27;]} &quot;</span>
+<span class="line" id="L538"><span class="ln">538</span>                     f&quot;| {r[&#x27;meaning&#x27;]} | {r[&#x27;unsure&#x27;]} |&quot;)</span>
+<span class="line" id="L539"><span class="ln">539</span>    return &#x27;\n&#x27;.join(lines) + &#x27;\n&#x27;</span></pre></details>
+</section>
+</main></body></html>

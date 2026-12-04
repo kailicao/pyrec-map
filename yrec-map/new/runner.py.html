@@ -1,0 +1,698 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>new/runner.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ Object-oriented version / runner.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><main>
+<h1>runner.py</h1>
+<p class='muted'>Object-oriented version: 415 lines · 18 definitions</p>
+<h2>Header comments</h2>
+<pre class='doc'>A run from a configuration: pyrec&#x27;s main with the settings from YAML, returning the Model and its history.
+
+`run(config)` runs one case as `python -m pyrec_oop.control.main NML1 NML2` does, with the settings taken from the
+configuration (a YAML file, a dict, or a Config) instead of the namelist files: they are stored where the
+namelist reader would store them (`pyrec_oop.io.parmin.settings`, `parmin.apply_settings`), and the rest of the run
+(PARMIN&#x27;s derived values and checks, the tables, the kind cards, the steps, YREC&#x27;s output files) is the same
+code. The paths to YREC&#x27;s inputs, starting models, and output come from the arguments, the configuration&#x27;s
+`paths`, or the environment (YREC_INPUT, YREC_START, YREC_OUTPUT), in that order.
+
+pyrec&#x27;s modules hold a run&#x27;s state, so one process runs one case: the first run in a process runs here (its
+Model is the running one, bound to pyrec&#x27;s arrays), and each later one in a new Python process, which saves the
+final State and the history in NPZ for this process to load (`process`).
+
+Functions
+---------
+run : One case from a configuration (or a grid of cases, one per point); its Model.
+prepare_start : A private tree of the starting models in the run&#x27;s folder (as pyrec-map&#x27;s bugcheck_run.sh makes).
+save_written : The files a run wrote into the private tree, copied to the output folder.
+remove_start : Remove a private tree the runner made.
+ran : Whether this process has started a run.
+main : The command line: python -m pyrec_oop.runner CONFIG.yaml [options].</pre>
+
+
+<h2>Contents</h2><ul class='toc'>
+<li><a href='#def-ran'>ran</a> <span class='muted'>function · Whether this process has started a run (pyrec&#x27;s main, from here or directly): pyrec&#x27;s modu</span></li>
+<li><a href='#def-_as_config'>_as_config</a> <span class='muted'>function</span></li>
+<li><a href='#def-_folders'>_folders</a> <span class='muted'>function · YREC_INPUT, YREC_START, YREC_OUTPUT: the argument, else the configuration&#x27;s paths, else th</span></li>
+<li><a href='#def-_is_file_member'>_is_file_member</a> <span class='muted'>function · Whether a namelist member is a file name (a CHARACTER member F...).</span></li>
+<li><a href='#def-_where'>_where</a> <span class='muted'>function</span></li>
+<li><a href='#def-_file_names'>_file_names</a> <span class='muted'>function · The configuration&#x27;s file names (F... members), unexpanded.</span></li>
+<li><a href='#def-_relative'>_relative</a> <span class='muted'>function · Whether a file name is relative (neither a placeholder&#x27;s nor an absolute path; not empty).</span></li>
+<li><a href='#def-_absolute_names'>_absolute_names</a> <span class='muted'>function · The settings with each relative file name taken relative to `cwd`, the folder the run was </span></li>
+<li><a href='#def-_real_path'>_real_path</a> <span class='muted'>function · A file name as the run opens it: the placeholder at its start replaced (parmin&#x27;s expand_va</span></li>
+<li><a href='#def-_owned'>_owned</a> <span class='muted'>function</span></li>
+<li><a href='#def-prepare_start'>prepare_start</a> <span class='muted'>function · A private tree of the starting models: links to `source`&#x27;s files in `folder`/pyrec_start_t</span></li>
+<li><a href='#def-save_written'>save_written</a> <span class='muted'>function · The files a run wrote into its private start tree (each real file there: the copies `prepa</span></li>
+<li><a href='#def-remove_start'>remove_start</a> <span class='muted'>function · Remove a private start tree, only if the runner made it (links are removed, never their ta</span></li>
+<li><a href='#def-_model_files'>_model_files</a> <span class='muted'>function · The output files a Model names, as absolute paths; a file written into the private start t</span></li>
+<li><a href='#def-_run_here'>_run_here</a> <span class='muted'>function · pyrec&#x27;s main with the configuration&#x27;s settings, in this process; the driver&#x27;s Model.</span></li>
+<li><a href='#def-_run_child'>_run_child</a> <span class='muted'>function · The same run in a new Python process; the final State and the history loaded from its NPZ </span></li>
+<li><a href='#def-run'>run</a> <span class='muted'>function · One case from a configuration (or one per grid point); its Model, with the run&#x27;s history.</span></li>
+<li><a href='#def-main'>main</a> <span class='muted'>function · python -m pyrec_oop.runner CONFIG.yaml: one case, the screen on standard output, as pyrec_</span></li>
+</ul>
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_module_level_'><h3><span class='kind'>module code</span>(module level)</h3>
+
+</section>
+<section class='def' id='def-ran'><h3><span id="L1"></span><span id="L2"></span><span id="L3"></span><span id="L4"></span><span id="L5"></span><span id="L6"></span><span id="L7"></span><span id="L8"></span><span id="L9"></span><span id="L10"></span><span id="L11"></span><span id="L12"></span><span id="L13"></span><span id="L14"></span><span id="L15"></span><span id="L16"></span><span id="L17"></span><span id="L18"></span><span id="L19"></span><span id="L20"></span><span id="L21"></span><span id="L22"></span><span id="L23"></span><span id="L24"></span><span id="L25"></span><span id="L26"></span><span id="L27"></span><span id="L28"></span><span id="L29"></span><span id="L30"></span><span id="L31"></span><span id="L32"></span><span id="L33"></span><span id="L34"></span><span id="L35"></span><span id="L36"></span><span id="L37"></span><span id="L38"></span><span id="L39"></span><span id="L40"></span><span id="L41"></span><span id="L42"></span><span id="L43"></span><span id="L44"></span><span id="L45"></span><span id="L46"></span><span id="L47"></span><span id="L48"></span><span id="L49"></span><span id="L50"></span><span id="L51"></span><span id="L52"></span><span id="L53"></span><span id="L54"></span><span id="L55"></span><span id="L56"></span><span class='kind'>function</span>ran</h3>
+<p class='muted'>lines 57–62</p>
+<pre>def ran() -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether this process has started a run (pyrec&#x27;s main, from here or directly): pyrec&#x27;s modules then hold
+its state, so a later run goes to a new process.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a> ×2</li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>bool</code>, <code>getattr</code>, <code>sys.modules.get</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L57"><span class="ln">57</span>def ran() -&gt; bool:</span>
+<span class="line" id="L58"><span class="ln">58</span>    &quot;&quot;&quot;Whether this process has started a run (pyrec&#x27;s main, from here or directly): pyrec&#x27;s modules then hold</span>
+<span class="line" id="L59"><span class="ln">59</span>    its state, so a later run goes to a new process.&quot;&quot;&quot;</span>
+<span class="line" id="L60"><span class="ln">60</span></span>
+<span class="line" id="L61"><span class="ln">61</span>    main_module = sys.modules.get(&#x27;pyrec_oop.control.main&#x27;)</span>
+<span class="line" id="L62"><span class="ln">62</span>    return bool(getattr(main_module, &#x27;started&#x27;, False))</span></pre></details>
+</section>
+<section class='def' id='def-_as_config'><h3><span id="L63"></span><span id="L64"></span><span class='kind'>function</span>_as_config</h3>
+<p class='muted'>lines 65–70</p>
+<pre>def _as_config(config: str | Path | dict | Config) -&gt; Config:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='../../yrec-map/new/config.py.html#def-Config'>Config</a> <span class='muted'>(new/config.py)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>isinstance</code> ×2</p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L65"><span class="ln">65</span>def _as_config(config: str | Path | dict | Config) -&gt; Config:</span>
+<span class="line" id="L66"><span class="ln">66</span>    if isinstance(config, Config):</span>
+<span class="line" id="L67"><span class="ln">67</span>        return config</span>
+<span class="line" id="L68"><span class="ln">68</span>    if isinstance(config, dict):</span>
+<span class="line" id="L69"><span class="ln">69</span>        return <a href="../../yrec-map/new/config.py.html#def-Config" title="Config in new/config.py">Config</a>(config)</span>
+<span class="line" id="L70"><span class="ln">70</span>    return Config.<a href="../../yrec-map/new/config.py.html#def-Config.load" title="Config.load in new/config.py">load</a>(config)</span></pre></details>
+</section>
+<section class='def' id='def-_folders'><h3><span id="L71"></span><span id="L72"></span><span class='kind'>function</span>_folders</h3>
+<p class='muted'>lines 73–85</p>
+<pre>def _folders(config: Config, output, yrec_input, yrec_start) -&gt; dict[str, str]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>YREC_INPUT, YREC_START, YREC_OUTPUT: the argument, else the configuration&#x27;s paths, else the environment
+(else, for the output, the current folder).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (6)</summary><p><code>ValueError</code>, <code>config.get</code>, <code>os.environ.get</code>, <code>os.getcwd</code>, <code>pathlib.Path</code>, <code>str</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L73"><span class="ln">73</span>def _folders(config: Config, output, yrec_input, yrec_start) -&gt; dict[str, str]:</span>
+<span class="line" id="L74"><span class="ln">74</span>    &quot;&quot;&quot;YREC_INPUT, YREC_START, YREC_OUTPUT: the argument, else the configuration&#x27;s paths, else the environment</span>
+<span class="line" id="L75"><span class="ln">75</span>    (else, for the output, the current folder).&quot;&quot;&quot;</span>
+<span class="line" id="L76"><span class="ln">76</span></span>
+<span class="line" id="L77"><span class="ln">77</span>    out = {}</span>
+<span class="line" id="L78"><span class="ln">78</span>    for var, given, key in ((&#x27;YREC_INPUT&#x27;, yrec_input, &#x27;input&#x27;), (&#x27;YREC_START&#x27;, yrec_start, &#x27;start&#x27;),</span>
+<span class="line" id="L79"><span class="ln">79</span>                            (&#x27;YREC_OUTPUT&#x27;, output, &#x27;output&#x27;)):</span>
+<span class="line" id="L80"><span class="ln">80</span>        value = given or config.get(&#x27;paths&#x27;, key) or os.environ.get(var) or (os.getcwd() if key == &#x27;output&#x27; else &#x27;&#x27;)</span>
+<span class="line" id="L81"><span class="ln">81</span>        if not value:</span>
+<span class="line" id="L82"><span class="ln">82</span>            raise ValueError(f&quot;run: no {key} folder: pass {key if key == &#x27;output&#x27; else &#x27;yrec_&#x27; + key}=..., set &quot;</span>
+<span class="line" id="L83"><span class="ln">83</span>                             f&quot;paths.{key} in the configuration, or the environment variable {var}&quot;)</span>
+<span class="line" id="L84"><span class="ln">84</span>        out[var] = str(Path(value).expanduser().resolve())</span>
+<span class="line" id="L85"><span class="ln">85</span>    return out</span></pre></details>
+</section>
+<section class='def' id='def-_is_file_member'><h3><span id="L86"></span><span id="L87"></span><span class='kind'>function</span>_is_file_member</h3>
+<p class='muted'>lines 88–91</p>
+<pre>def _is_file_member(name: str) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether a namelist member is a file name (a CHARACTER member F...).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_absolute_names'>_absolute_names</a></li>
+<li><a href='#def-_file_names'>_file_names</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>isinstance</code>, <code>name.startswith</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/config.py.html#def-defaults' title='defaults in new/config.py'>defaults</a><a class='at' href='#L91' title='the call, line 91'>91</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_where' title='_where in new/runner.py'>_where</a><a class='at' href='#L91' title='the call, line 91'>91</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L88"><span class="ln">88</span>def _is_file_member(name: str) -&gt; bool:</span>
+<span class="line" id="L89"><span class="ln">89</span>    &quot;&quot;&quot;Whether a namelist member is a file name (a CHARACTER member F...).&quot;&quot;&quot;</span>
+<span class="line" id="L90"><span class="ln">90</span></span>
+<span class="line" id="L91"><span class="ln">91</span>    return name.startswith(&#x27;f&#x27;) and isinstance(cfg.<a href="../../yrec-map/new/config.py.html#def-defaults" title="defaults in new/config.py">defaults</a>().get(<a href="#def-_where" title="_where in new/runner.py">_where</a>(name)), str)</span></pre></details>
+</section>
+<section class='def' id='def-_where'><h3><span id="L92"></span><span id="L93"></span><span class='kind'>function</span>_where</h3>
+<p class='muted'>lines 94–96</p>
+<pre>def _where(name: str) -&gt; tuple[str, str] | None:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_is_file_member'>_is_file_member</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>next</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L94"><span class="ln">94</span>def _where(name: str) -&gt; tuple[str, str] | None:</span>
+<span class="line" id="L95"><span class="ln">95</span>    from pyrec_oop.io import parmin</span>
+<span class="line" id="L96"><span class="ln">96</span>    return next(((w, n) for w, n in parmin._CONTROL + parmin._PHYSICS if n == name), None)</span></pre></details>
+</section>
+<section class='def' id='def-_file_names'><h3><span id="L97"></span><span id="L98"></span><span class='kind'>function</span>_file_names</h3>
+<p class='muted'>lines 99–103</p>
+<pre>def _file_names(config: Config) -&gt; dict[str, str]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The configuration&#x27;s file names (F... members), unexpanded.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_model_files'>_model_files</a></li>
+<li><a href='#def-prepare_start'>prepare_start</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>isinstance</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/config.py.html#def-namelist_values' title='namelist_values in new/config.py'>namelist_values</a><a class='at' href='#L102' title='the call, line 102'>102</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_is_file_member' title='_is_file_member in new/runner.py'>_is_file_member</a><a class='at' href='#L103' title='the call, line 103'>103</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L99"><span class="ln">99</span>def _file_names(config: Config) -&gt; dict[str, str]:</span>
+<span class="line" id="L100"><span class="ln">100</span>    &quot;&quot;&quot;The configuration&#x27;s file names (F... members), unexpanded.&quot;&quot;&quot;</span>
+<span class="line" id="L101"><span class="ln">101</span></span>
+<span class="line" id="L102"><span class="ln">102</span>    return {name: value for _, name, value in cfg.<a href="../../yrec-map/new/config.py.html#def-namelist_values" title="namelist_values in new/config.py">namelist_values</a>(config)</span>
+<span class="line" id="L103"><span class="ln">103</span>            if isinstance(value, str) and <a href="#def-_is_file_member" title="_is_file_member in new/runner.py">_is_file_member</a>(name)}</span></pre></details>
+</section>
+<section class='def' id='def-_relative'><h3><span id="L104"></span><span id="L105"></span><span class='kind'>function</span>_relative</h3>
+<p class='muted'>lines 106–110</p>
+<pre>def _relative(value: str) -&gt; bool:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Whether a file name is relative (neither a placeholder&#x27;s nor an absolute path; not empty).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_absolute_names'>_absolute_names</a></li>
+</ul>
+<details><summary>External calls (4)</summary><p><code>bool</code>, <code>os.path.isabs</code>, <code>value.startswith</code>, <code>value.strip</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L106"><span class="ln">106</span>def _relative(value: str) -&gt; bool:</span>
+<span class="line" id="L107"><span class="ln">107</span>    &quot;&quot;&quot;Whether a file name is relative (neither a placeholder&#x27;s nor an absolute path; not empty).&quot;&quot;&quot;</span>
+<span class="line" id="L108"><span class="ln">108</span></span>
+<span class="line" id="L109"><span class="ln">109</span>    value = value.strip()</span>
+<span class="line" id="L110"><span class="ln">110</span>    return bool(value) and not value.startswith(&#x27;{&#x27;) and not os.path.isabs(value)</span></pre></details>
+</section>
+<section class='def' id='def-_absolute_names'><h3><span id="L111"></span><span id="L112"></span><span class='kind'>function</span>_absolute_names</h3>
+<p class='muted'>lines 113–118</p>
+<pre>def _absolute_names(values: list, cwd: str) -&gt; list:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The settings with each relative file name taken relative to `cwd`, the folder the run was called from, as a
+run from the namelists (python -m pyrec_oop.control.main) takes it; the run itself works in the output folder.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_run_here'>_run_here</a></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>isinstance</code>, <code>os.path.join</code>, <code>value.strip</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_is_file_member' title='_is_file_member in new/runner.py'>_is_file_member</a><a class='at' href='#L117' title='the call, line 117'>117</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_relative' title='_relative in new/runner.py'>_relative</a><a class='at' href='#L118' title='the call, line 118'>118</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L113"><span class="ln">113</span>def _absolute_names(values: list, cwd: str) -&gt; list:</span>
+<span class="line" id="L114"><span class="ln">114</span>    &quot;&quot;&quot;The settings with each relative file name taken relative to `cwd`, the folder the run was called from, as a</span>
+<span class="line" id="L115"><span class="ln">115</span>    run from the namelists (python -m pyrec_oop.control.main) takes it; the run itself works in the output folder.&quot;&quot;&quot;</span>
+<span class="line" id="L116"><span class="ln">116</span></span>
+<span class="line" id="L117"><span class="ln">117</span>    return [(where, name, os.path.join(cwd, value.strip()) if isinstance(value, str) and <a href="#def-_is_file_member" title="_is_file_member in new/runner.py">_is_file_member</a>(name)</span>
+<span class="line" id="L118"><span class="ln">118</span>             and <a href="#def-_relative" title="_relative in new/runner.py">_relative</a>(value) else value) for where, name, value in values]</span></pre></details>
+</section>
+<section class='def' id='def-_real_path'><h3><span id="L119"></span><span id="L120"></span><span class='kind'>function</span>_real_path</h3>
+<p class='muted'>lines 121–130</p>
+<pre>def _real_path(value: str, folders: dict[str, str], cwd: str) -&gt; Path:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A file name as the run opens it: the placeholder at its start replaced (parmin&#x27;s expand_value), a relative
+name taken relative to `cwd`.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_model_files'>_model_files</a></li>
+</ul>
+<details><summary>External calls (4)</summary><p><code>len</code>, <code>pathlib.Path</code>, <code>value.startswith</code>, <code>value.strip</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L121"><span class="ln">121</span>def _real_path(value: str, folders: dict[str, str], cwd: str) -&gt; Path:</span>
+<span class="line" id="L122"><span class="ln">122</span>    &quot;&quot;&quot;A file name as the run opens it: the placeholder at its start replaced (parmin&#x27;s expand_value), a relative</span>
+<span class="line" id="L123"><span class="ln">123</span>    name taken relative to `cwd`.&quot;&quot;&quot;</span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span>    value = value.strip()</span>
+<span class="line" id="L126"><span class="ln">126</span>    for var in _PLACEHOLDERS:</span>
+<span class="line" id="L127"><span class="ln">127</span>        if value.startswith(&#x27;{&#x27; + var + &#x27;}&#x27;):</span>
+<span class="line" id="L128"><span class="ln">128</span>            value = folders[var] + value[len(var) + 2:]</span>
+<span class="line" id="L129"><span class="ln">129</span>            break</span>
+<span class="line" id="L130"><span class="ln">130</span>    return Path(cwd, value).resolve()</span></pre></details>
+</section>
+<section class='def' id='def-_owned'><h3><span id="L131"></span><span id="L132"></span><span class='kind'>function</span>_owned</h3>
+<p class='muted'>lines 133–134</p>
+<pre>def _owned(tree: Path) -&gt; bool:</pre>
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-prepare_start'>prepare_start</a></li>
+<li><a href='#def-remove_start'>remove_start</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>tree.is_dir</code>, <code>tree.is_symlink</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L133"><span class="ln">133</span>def _owned(tree: Path) -&gt; bool:</span>
+<span class="line" id="L134"><span class="ln">134</span>    return tree.is_dir() and not tree.is_symlink() and (tree / _MARK).is_file()</span></pre></details>
+</section>
+<section class='def' id='def-prepare_start'><h3><span id="L135"></span><span id="L136"></span><span class='kind'>function</span>prepare_start</h3>
+<p class='muted'>lines 137–174</p>
+<pre>def prepare_start(source: str | Path, folder: str | Path, config: Config) -&gt; Path:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>A private tree of the starting models: links to `source`&#x27;s files in `folder`/pyrec_start_tree, with a real,
+writable copy of each file the case writes there (a name &#x27;{YREC_START}/...&#x27; other than FFIRST), so that
+no run writes into the shared models (pyrec-map&#x27;s bugcheck_run.sh, Nov 10, 2026).
+
+The tree is the runner&#x27;s own (a marker file in it): one left by an earlier run is replaced, while a folder of
+that name that the runner did not make is never touched (FileExistsError). A source inside the tree, or a
+tree inside the source, is refused (ValueError).
+
+Returns
+-------
+Path
+    The tree, to be YREC_START.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (15)</summary><p><code>FileExistsError</code>, <code>FileNotFoundError</code>, <code>ValueError</code>, <code>len</code>, <code>path.is_symlink</code>, <code>path.parent.mkdir</code>, <code>path.resolve</code>, <code>path.unlink</code>, <code>pathlib.Path</code> ×2, <code>shutil.copyfile</code>, <code>shutil.copytree</code>, <code>source.is_dir</code>, <code>tree.exists</code>, <code>tree.is_symlink</code>, <code>value.startswith</code></p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_owned' title='_owned in new/runner.py'>_owned</a><a class='at' href='#L159' title='the call, line 159'>159</a></span><span class='arrow'>→</span><span class='call'><a href='#def-remove_start' title='remove_start in new/runner.py'>remove_start</a><a class='at' href='#L162' title='the call, line 162'>162</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_file_names' title='_file_names in new/runner.py'>_file_names</a><a class='at' href='#L166' title='the call, line 166'>166</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L137"><span class="ln">137</span>def prepare_start(source: str | Path, folder: str | Path, config: Config) -&gt; Path:</span>
+<span class="line" id="L138"><span class="ln">138</span>    &quot;&quot;&quot;A private tree of the starting models: links to `source`&#x27;s files in `folder`/pyrec_start_tree, with a real,</span>
+<span class="line" id="L139"><span class="ln">139</span>    writable copy of each file the case writes there (a name &#x27;{YREC_START}/...&#x27; other than FFIRST), so that</span>
+<span class="line" id="L140"><span class="ln">140</span>    no run writes into the shared models (pyrec-map&#x27;s bugcheck_run.sh, Nov 10, 2026).</span>
+<span class="line" id="L141"><span class="ln">141</span></span>
+<span class="line" id="L142"><span class="ln">142</span>    The tree is the runner&#x27;s own (a marker file in it): one left by an earlier run is replaced, while a folder of</span>
+<span class="line" id="L143"><span class="ln">143</span>    that name that the runner did not make is never touched (FileExistsError). A source inside the tree, or a</span>
+<span class="line" id="L144"><span class="ln">144</span>    tree inside the source, is refused (ValueError).</span>
+<span class="line" id="L145"><span class="ln">145</span></span>
+<span class="line" id="L146"><span class="ln">146</span>    Returns</span>
+<span class="line" id="L147"><span class="ln">147</span>    -------</span>
+<span class="line" id="L148"><span class="ln">148</span>    Path</span>
+<span class="line" id="L149"><span class="ln">149</span>        The tree, to be YREC_START.</span>
+<span class="line" id="L150"><span class="ln">150</span></span>
+<span class="line" id="L151"><span class="ln">151</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L152"><span class="ln">152</span>    source, tree = Path(source).expanduser().resolve(), Path(folder).expanduser().resolve() / _TREE</span>
+<span class="line" id="L153"><span class="ln">153</span>    if source == tree or tree in source.parents or source in tree.parents:</span>
+<span class="line" id="L154"><span class="ln">154</span>        raise ValueError(f&quot;run: the private start tree {tree} and the starting models&#x27; folder {source} overlap; &quot;</span>
+<span class="line" id="L155"><span class="ln">155</span>                         &quot;choose an output folder outside the starting models (or private_start=False)&quot;)</span>
+<span class="line" id="L156"><span class="ln">156</span>    if not source.is_dir():</span>
+<span class="line" id="L157"><span class="ln">157</span>        raise FileNotFoundError(f&quot;run: the starting models&#x27; folder {source} does not exist&quot;)</span>
+<span class="line" id="L158"><span class="ln">158</span>    if tree.exists() or tree.is_symlink():</span>
+<span class="line" id="L159"><span class="ln">159</span>        if not <a href="#def-_owned" title="_owned in new/runner.py">_owned</a>(tree):</span>
+<span class="line" id="L160"><span class="ln">160</span>            raise FileExistsError(f&quot;run: {tree} exists and was not made by pyrec&#x27;s runner; it is left as it is &quot;</span>
+<span class="line" id="L161"><span class="ln">161</span>                                  &quot;(move it, or choose another output folder)&quot;)</span>
+<span class="line" id="L162"><span class="ln">162</span>        <a href="#def-remove_start" title="remove_start in new/runner.py">remove_start</a>(tree)</span>
+<span class="line" id="L163"><span class="ln">163</span>    shutil.copytree(source, tree, symlinks=False, copy_function=os.symlink)</span>
+<span class="line" id="L164"><span class="ln">164</span>    (tree / _MARK).write_text(&quot;A private tree of the starting models, made by pyrec_oop.runner; removed after &quot;</span>
+<span class="line" id="L165"><span class="ln">165</span>                              &quot;the run.\n&quot;)</span>
+<span class="line" id="L166"><span class="ln">166</span>    for name, value in <a href="#def-_file_names" title="_file_names in new/runner.py">_file_names</a>(config).items():</span>
+<span class="line" id="L167"><span class="ln">167</span>        if name in _WRITTEN and name != &#x27;ffirst&#x27; and value.startswith(&#x27;{YREC_START}/&#x27;):</span>
+<span class="line" id="L168"><span class="ln">168</span>            path = tree / value[len(&#x27;{YREC_START}/&#x27;):]</span>
+<span class="line" id="L169"><span class="ln">169</span>            path.parent.mkdir(parents=True, exist_ok=True)</span>
+<span class="line" id="L170"><span class="ln">170</span>            if path.is_symlink():</span>
+<span class="line" id="L171"><span class="ln">171</span>                target = path.resolve()</span>
+<span class="line" id="L172"><span class="ln">172</span>                path.unlink()</span>
+<span class="line" id="L173"><span class="ln">173</span>                shutil.copyfile(target, path)</span>
+<span class="line" id="L174"><span class="ln">174</span>    return tree</span></pre></details>
+</section>
+<section class='def' id='def-save_written'><h3><span id="L175"></span><span id="L176"></span><span class='kind'>function</span>save_written</h3>
+<p class='muted'>lines 177–198</p>
+<pre>def save_written(tree: Path, output: Path) -&gt; dict[str, Path]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The files a run wrote into its private start tree (each real file there: the copies `prepare_start` made
+and any new file), copied to the same place under the output folder, so that they outlive the tree.
+
+Returns
+-------
+dict
+    {path relative to the tree: its copy}.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (10)</summary><p><code>dest.is_symlink</code>, <code>dest.parent.mkdir</code>, <code>dest.unlink</code>, <code>path.is_file</code>, <code>path.is_symlink</code>, <code>path.relative_to</code>, <code>shutil.copyfile</code>, <code>sorted</code>, <code>str</code>, <code>tree.rglob</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L177"><span class="ln">177</span>def save_written(tree: Path, output: Path) -&gt; dict[str, Path]:</span>
+<span class="line" id="L178"><span class="ln">178</span>    &quot;&quot;&quot;The files a run wrote into its private start tree (each real file there: the copies `prepare_start` made</span>
+<span class="line" id="L179"><span class="ln">179</span>    and any new file), copied to the same place under the output folder, so that they outlive the tree.</span>
+<span class="line" id="L180"><span class="ln">180</span></span>
+<span class="line" id="L181"><span class="ln">181</span>    Returns</span>
+<span class="line" id="L182"><span class="ln">182</span>    -------</span>
+<span class="line" id="L183"><span class="ln">183</span>    dict</span>
+<span class="line" id="L184"><span class="ln">184</span>        {path relative to the tree: its copy}.</span>
+<span class="line" id="L185"><span class="ln">185</span></span>
+<span class="line" id="L186"><span class="ln">186</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L187"><span class="ln">187</span>    out = {}</span>
+<span class="line" id="L188"><span class="ln">188</span>    for path in sorted(tree.rglob(&#x27;*&#x27;)):</span>
+<span class="line" id="L189"><span class="ln">189</span>        if path.is_symlink() or not path.is_file() or path == tree / _MARK:</span>
+<span class="line" id="L190"><span class="ln">190</span>            continue</span>
+<span class="line" id="L191"><span class="ln">191</span>        rel = path.relative_to(tree)</span>
+<span class="line" id="L192"><span class="ln">192</span>        dest = output / rel</span>
+<span class="line" id="L193"><span class="ln">193</span>        dest.parent.mkdir(parents=True, exist_ok=True)</span>
+<span class="line" id="L194"><span class="ln">194</span>        if dest.is_symlink():</span>
+<span class="line" id="L195"><span class="ln">195</span>            dest.unlink()</span>
+<span class="line" id="L196"><span class="ln">196</span>        shutil.copyfile(path, dest)</span>
+<span class="line" id="L197"><span class="ln">197</span>        out[str(rel)] = dest</span>
+<span class="line" id="L198"><span class="ln">198</span>    return out</span></pre></details>
+</section>
+<section class='def' id='def-remove_start'><h3><span id="L199"></span><span id="L200"></span><span class='kind'>function</span>remove_start</h3>
+<p class='muted'>lines 201–205</p>
+<pre>def remove_start(tree: Path) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>Remove a private start tree, only if the runner made it (links are removed, never their targets).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-prepare_start'>prepare_start</a></li>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>shutil.rmtree</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_owned' title='_owned in new/runner.py'>_owned</a><a class='at' href='#L204' title='the call, line 204'>204</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L201"><span class="ln">201</span>def remove_start(tree: Path) -&gt; None:</span>
+<span class="line" id="L202"><span class="ln">202</span>    &quot;&quot;&quot;Remove a private start tree, only if the runner made it (links are removed, never their targets).&quot;&quot;&quot;</span>
+<span class="line" id="L203"><span class="ln">203</span></span>
+<span class="line" id="L204"><span class="ln">204</span>    if <a href="#def-_owned" title="_owned in new/runner.py">_owned</a>(tree):</span>
+<span class="line" id="L205"><span class="ln">205</span>        shutil.rmtree(tree)</span></pre></details>
+</section>
+<section class='def' id='def-_model_files'><h3><span id="L206"></span><span id="L207"></span><span class='kind'>function</span>_model_files</h3>
+<p class='muted'>lines 208–220</p>
+<pre>def _model_files(config: Config, folders: dict[str, str], cwd: str, tree: Path | None,
+                 output: Path) -&gt; dict[str, Path]:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The output files a Model names, as absolute paths; a file written into the private start tree as its copy
+in the output folder (`save_written`).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>len</code>, <code>value.strip</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_file_names' title='_file_names in new/runner.py'>_file_names</a><a class='at' href='#L214' title='the call, line 214'>214</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_real_path' title='_real_path in new/runner.py'>_real_path</a><a class='at' href='#L219' title='the call, line 219'>219</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L208"><span class="ln">208</span>def _model_files(config: Config, folders: dict[str, str], cwd: str, tree: Path | None,</span>
+<span class="line" id="L209"><span class="ln">209</span>                 output: Path) -&gt; dict[str, Path]:</span>
+<span class="line" id="L210"><span class="ln">210</span>    &quot;&quot;&quot;The output files a Model names, as absolute paths; a file written into the private start tree as its copy</span>
+<span class="line" id="L211"><span class="ln">211</span>    in the output folder (`save_written`).&quot;&quot;&quot;</span>
+<span class="line" id="L212"><span class="ln">212</span></span>
+<span class="line" id="L213"><span class="ln">213</span>    out = {}</span>
+<span class="line" id="L214"><span class="ln">214</span>    for name, value in <a href="#def-_file_names" title="_file_names in new/runner.py">_file_names</a>(config).items():</span>
+<span class="line" id="L215"><span class="ln">215</span>        if name in _FILES:</span>
+<span class="line" id="L216"><span class="ln">216</span>            if tree is not None and value.strip().startswith(&#x27;{YREC_START}/&#x27;):</span>
+<span class="line" id="L217"><span class="ln">217</span>                out[_FILES[name]] = (output / value.strip()[len(&#x27;{YREC_START}/&#x27;):]).resolve()</span>
+<span class="line" id="L218"><span class="ln">218</span>            else:</span>
+<span class="line" id="L219"><span class="ln">219</span>                out[_FILES[name]] = <a href="#def-_real_path" title="_real_path in new/runner.py">_real_path</a>(value, folders, cwd)</span>
+<span class="line" id="L220"><span class="ln">220</span>    return out</span></pre></details>
+</section>
+<section class='def' id='def-_run_here'><h3><span id="L221"></span><span id="L222"></span><span class='kind'>function</span>_run_here</h3>
+<p class='muted'>lines 223–272</p>
+<pre>def _run_here(config: Config, values: list, folders: dict[str, str], screen) -&gt; object:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>pyrec&#x27;s main with the configuration&#x27;s settings, in this process; the driver&#x27;s Model.
+
+The process&#x27;s state (the working folder, YREC_INPUT/START/OUTPUT, parmin.settings, the driver&#x27;s
+configuration) is changed only inside try/finally, so that it is restored whatever happens.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/iounits_mod.f.html'>iounits_mod.close</a> <span class='muted'>(iounits_mod.f)</span></li>
+<li><a href='../../yrec-map/main.f.html'>main.main</a> <span class='muted'>(main.f)</span></li>
+</ul>
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (15)</summary><p><code>RuntimeError</code>, <code>contextlib.ExitStack</code>, <code>contextlib.redirect_stdout</code>, <code>isinstance</code>, <code>list</code>, <code>open</code>, <code>os.chdir</code> ×2, <code>os.environ.get</code>, <code>os.environ.pop</code>, <code>os.environ.update</code>, <code>os.getcwd</code>, <code>saved_env.items</code>, <code>stack.enter_context</code> ×2, <code>sys.stdout.flush</code>, <code>warnings.warn</code></p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../yrec-map/new/config.py.html#def-defaults' title='defaults in new/config.py'>defaults</a><a class='at' href='#L232' title='the call, line 232'>232</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_absolute_names' title='_absolute_names in new/runner.py'>_absolute_names</a><a class='at' href='#L235' title='the call, line 235'>235</a></span><span class='arrow'>→</span><span class='call'><a href='../../yrec-map/new/families.py.html#def-driver' title='driver in new/families.py'>driver</a><a class='at' href='#L267' title='the call, line 267'>267</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L223"><span class="ln">223</span>def _run_here(config: Config, values: list, folders: dict[str, str], screen) -&gt; object:</span>
+<span class="line" id="L224"><span class="ln">224</span>    &quot;&quot;&quot;pyrec&#x27;s main with the configuration&#x27;s settings, in this process; the driver&#x27;s Model.</span>
+<span class="line" id="L225"><span class="ln">225</span></span>
+<span class="line" id="L226"><span class="ln">226</span>    The process&#x27;s state (the working folder, YREC_INPUT/START/OUTPUT, parmin.settings, the driver&#x27;s</span>
+<span class="line" id="L227"><span class="ln">227</span>    configuration) is changed only inside try/finally, so that it is restored whatever happens.&quot;&quot;&quot;</span>
+<span class="line" id="L228"><span class="ln">228</span></span>
+<span class="line" id="L229"><span class="ln">229</span>    from pyrec_oop import families</span>
+<span class="line" id="L230"><span class="ln">230</span>    from pyrec_oop.io import iounits_mod, parmin</span>
+<span class="line" id="L231"><span class="ln">231</span>    from pyrec_oop import driver</span>
+<span class="line" id="L232"><span class="ln">232</span>    cfg.<a href="../../yrec-map/new/config.py.html#def-defaults" title="defaults in new/config.py">defaults</a>()                       # the defaults, before the run changes the modules</span>
+<span class="line" id="L233"><span class="ln">233</span>    label = config.source or &#x27;(configuration)&#x27;</span>
+<span class="line" id="L234"><span class="ln">234</span>    cwd = os.getcwd()</span>
+<span class="line" id="L235"><span class="ln">235</span>    values = <a href="#def-_absolute_names" title="_absolute_names in new/runner.py">_absolute_names</a>(values, cwd)</span>
+<span class="line" id="L236"><span class="ln">236</span>    saved_env = {var: os.environ.get(var) for var in folders}</span>
+<span class="line" id="L237"><span class="ln">237</span>    code = 0</span>
+<span class="line" id="L238"><span class="ln">238</span>    try:</span>
+<span class="line" id="L239"><span class="ln">239</span>        with contextlib.ExitStack() as stack:</span>
+<span class="line" id="L240"><span class="ln">240</span>            if screen is not None:</span>
+<span class="line" id="L241"><span class="ln">241</span>                stream = stack.enter_context(open(screen, &#x27;w&#x27;))</span>
+<span class="line" id="L242"><span class="ln">242</span>                stack.enter_context(contextlib.redirect_stdout(stream))</span>
+<span class="line" id="L243"><span class="ln">243</span>            os.environ.update(folders)</span>
+<span class="line" id="L244"><span class="ln">244</span>            os.chdir(folders[&#x27;YREC_OUTPUT&#x27;])    # files YREC names without a folder (Csound.dat) go to the run&#x27;s folder</span>
+<span class="line" id="L245"><span class="ln">245</span>            parmin.settings = (label, values)</span>
+<span class="line" id="L246"><span class="ln">246</span>            driver.RUN_CONFIG = config          # the running Model&#x27;s configuration (run.retry_failed_step)</span>
+<span class="line" id="L247"><span class="ln">247</span>            try:</span>
+<span class="line" id="L248"><span class="ln">248</span>                from pyrec_oop.control.main import main as pyrec_main</span>
+<span class="line" id="L249"><span class="ln">249</span>                pyrec_main()</span>
+<span class="line" id="L250"><span class="ln">250</span>            except SystemExit as stop:      # YREC&#x27;s STOP</span>
+<span class="line" id="L251"><span class="ln">251</span>                code = stop.code if isinstance(stop.code, int) else (0 if stop.code is None else 1)</span>
+<span class="line" id="L252"><span class="ln">252</span>            finally:</span>
+<span class="line" id="L253"><span class="ln">253</span>                sys.stdout.flush()</span>
+<span class="line" id="L254"><span class="ln">254</span>                for unit in list(iounits_mod._units):</span>
+<span class="line" id="L255"><span class="ln">255</span>                    iounits_mod.close(unit)</span>
+<span class="line" id="L256"><span class="ln">256</span>    finally:</span>
+<span class="line" id="L257"><span class="ln">257</span>        parmin.settings = None</span>
+<span class="line" id="L258"><span class="ln">258</span>        driver.RUN_CONFIG = None</span>
+<span class="line" id="L259"><span class="ln">259</span>        os.chdir(cwd)</span>
+<span class="line" id="L260"><span class="ln">260</span>        for var, value in saved_env.items():</span>
+<span class="line" id="L261"><span class="ln">261</span>            if value is None:</span>
+<span class="line" id="L262"><span class="ln">262</span>                os.environ.pop(var, None)</span>
+<span class="line" id="L263"><span class="ln">263</span>            else:</span>
+<span class="line" id="L264"><span class="ln">264</span>                os.environ[var] = value</span>
+<span class="line" id="L265"><span class="ln">265</span>    if code:</span>
+<span class="line" id="L266"><span class="ln">266</span>        raise RuntimeError(f&quot;run: pyrec stopped with code {code}&quot; + (f&quot; (the screen: {screen})&quot; if screen else &#x27;&#x27;))</span>
+<span class="line" id="L267"><span class="ln">267</span>    drv = families.<a href="../../yrec-map/new/families.py.html#def-driver" title="driver in new/families.py">driver</a>()</span>
+<span class="line" id="L268"><span class="ln">268</span>    if drv is None:</span>
+<span class="line" id="L269"><span class="ln">269</span>        warnings.warn(&#x27;run: no Model (PYREC_FAMILIES=0 or PYREC_MODEL=0 runs pyrec\&#x27;s own step()); &#x27;</span>
+<span class="line" id="L270"><span class="ln">270</span>                      &#x27;the output files are written&#x27;, stacklevel=3)</span>
+<span class="line" id="L271"><span class="ln">271</span>        return None</span>
+<span class="line" id="L272"><span class="ln">272</span>    return drv.model</span></pre></details>
+</section>
+<section class='def' id='def-_run_child'><h3><span id="L273"></span><span id="L274"></span><span class='kind'>function</span>_run_child</h3>
+<p class='muted'>lines 275–302</p>
+<pre>def _run_child(config: Config, folders: dict[str, str], screen) -&gt; object:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>The same run in a new Python process; the final State and the history loaded from its NPZ files.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-run'>run</a></li>
+</ul>
+<details><summary>External calls (12)</summary><p><code>RuntimeError</code>, <code>config.copy</code>, <code>contextlib.nullcontext</code>, <code>dict</code>, <code>env.get</code>, <code>open</code>, <code>out.mkdir</code>, <code>pathlib.Path</code> ×2, <code>settings.save</code>, <code>settings.settings.setdefault</code>, <code>str</code> ×3, <code>subprocess.run</code></p></details>
+
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L275"><span class="ln">275</span>def _run_child(config: Config, folders: dict[str, str], screen) -&gt; object:</span>
+<span class="line" id="L276"><span class="ln">276</span>    &quot;&quot;&quot;The same run in a new Python process; the final State and the history loaded from its NPZ files.&quot;&quot;&quot;</span>
+<span class="line" id="L277"><span class="ln">277</span></span>
+<span class="line" id="L278"><span class="ln">278</span>    from pyrec_oop.model import Model</span>
+<span class="line" id="L279"><span class="ln">279</span>    from pyrec_oop.state import State</span>
+<span class="line" id="L280"><span class="ln">280</span>    out = Path(folders[&#x27;YREC_OUTPUT&#x27;])</span>
+<span class="line" id="L281"><span class="ln">281</span>    out.mkdir(parents=True, exist_ok=True)</span>
+<span class="line" id="L282"><span class="ln">282</span>    settings = config.copy()</span>
+<span class="line" id="L283"><span class="ln">283</span>    settings.settings.setdefault(&#x27;paths&#x27;, {}).update(</span>
+<span class="line" id="L284"><span class="ln">284</span>        input=folders[&#x27;YREC_INPUT&#x27;], start=folders[&#x27;YREC_START&#x27;], output=folders[&#x27;YREC_OUTPUT&#x27;])</span>
+<span class="line" id="L285"><span class="ln">285</span>    path = out / &#x27;pyrec_config.yaml&#x27;</span>
+<span class="line" id="L286"><span class="ln">286</span>    settings.save(path, header=f&quot;The configuration of this run (from {config.source or &#x27;a dict&#x27;}).&quot;)</span>
+<span class="line" id="L287"><span class="ln">287</span>    saved = out / &#x27;pyrec_model&#x27;</span>
+<span class="line" id="L288"><span class="ln">288</span>    env = dict(os.environ)</span>
+<span class="line" id="L289"><span class="ln">289</span>    root = str(Path(__file__).resolve().parents[1])</span>
+<span class="line" id="L290"><span class="ln">290</span>    env[&#x27;PYTHONPATH&#x27;] = root + (os.pathsep + env[&#x27;PYTHONPATH&#x27;] if env.get(&#x27;PYTHONPATH&#x27;) else &#x27;&#x27;)</span>
+<span class="line" id="L291"><span class="ln">291</span>    command = [sys.executable, &#x27;-m&#x27;, &#x27;pyrec_oop.runner&#x27;, str(path), &#x27;--start-as-is&#x27;, &#x27;--save&#x27;, str(saved),</span>
+<span class="line" id="L292"><span class="ln">292</span>               &#x27;--label&#x27;, config.source or &#x27;(configuration)&#x27;]</span>
+<span class="line" id="L293"><span class="ln">293</span>    with open(screen, &#x27;w&#x27;) if screen is not None else contextlib.nullcontext() as stream:</span>
+<span class="line" id="L294"><span class="ln">294</span>        done = subprocess.run(command, env=env, stdout=stream, stderr=subprocess.STDOUT if stream else None)</span>
+<span class="line" id="L295"><span class="ln">295</span>    if done.returncode:</span>
+<span class="line" id="L296"><span class="ln">296</span>        raise RuntimeError(f&quot;run: the run&#x27;s process stopped with code {done.returncode}&quot;</span>
+<span class="line" id="L297"><span class="ln">297</span>                           + (f&quot; (the screen: {screen})&quot; if screen else &#x27;&#x27;))</span>
+<span class="line" id="L298"><span class="ln">298</span>    if not (saved / &#x27;state.npz&#x27;).exists():</span>
+<span class="line" id="L299"><span class="ln">299</span>        return None</span>
+<span class="line" id="L300"><span class="ln">300</span>    model = <a href="../../yrec-map/new/model.py.html#def-Model" title="Model in new/model.py">Model</a>(config, State.<a href="../../yrec-map/new/state.py.html#def-State.from_npz" title="State.from_npz in new/state.py">from_npz</a>(saved / &#x27;state.npz&#x27;))</span>
+<span class="line" id="L301"><span class="ln">301</span>    model.history = History.<a href="../../yrec-map/new/history.py.html#def-History.from_npz" title="History.from_npz in new/history.py">from_npz</a>(saved / &#x27;history.npz&#x27;)</span>
+<span class="line" id="L302"><span class="ln">302</span>    return model</span></pre></details>
+</section>
+<section class='def' id='def-run'><h3><span id="L303"></span><span id="L304"></span><span class='kind'>function</span>run</h3>
+<p class='muted'>lines 305–389</p>
+<pre>def run(config: str | Path | dict | Config, output: str | Path | None = None, *, yrec_input: str | Path | None = None,
+        yrec_start: str | Path | None = None, private_start: bool = True, screen: str | Path | None = &#x27;screen.txt&#x27;,
+        process: str = &#x27;auto&#x27;, mode: str = &#x27;product&#x27;):</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>One case from a configuration (or one per grid point); its Model, with the run&#x27;s history.
+
+Parameters
+----------
+config : str, Path, dict, or Config
+    A YAML file, the settings as a dict ({group: {setting: value}}), or a Config.
+output : str or Path, optional
+    The run&#x27;s folder, YREC_OUTPUT (else the configuration&#x27;s paths.output, the environment&#x27;s YREC_OUTPUT,
+    or the current folder).
+yrec_input, yrec_start : str or Path, optional
+    YREC&#x27;s input tables (YREC_INPUT) and starting models (YREC_START): else paths.input, paths.start, or
+    the environment.
+private_start : bool, optional
+    Run from a private tree of the starting models in the run&#x27;s folder (`prepare_start`, in
+    `output`/pyrec_start_tree; removed after the run, the files the run wrote there first copied to the same
+    place under `output`), so that the shared models are never written (default). False: YREC_START as given.
+screen : str or Path or None, optional
+    The screen&#x27;s text: a file (relative to the run&#x27;s folder; default &#x27;screen.txt&#x27;), or None for this
+    process&#x27;s standard output.
+process : str, optional
+    &#x27;here&#x27; (this process; once per process), &#x27;child&#x27; (a new Python process), or &#x27;auto&#x27; (here for the first
+    run in a process, then a child).
+mode : str, optional
+    How a grid&#x27;s axes combine (&#x27;product&#x27; or &#x27;zip&#x27;; Config.expand).
+
+Returns
+-------
+Model, or Grid
+    The Model after the run: `model.history` the run&#x27;s tracks (`model.history[&#x27;log_teff&#x27;]`, one row per
+    step; its &#x27;step_years&#x27; and &#x27;timestep&#x27; are the next step&#x27;s length, as YREC&#x27;s track file holds it:
+    pyrec_oop.history), `model.state` the final State, `model.files` YREC&#x27;s output files (&#x27;track&#x27;, &#x27;short&#x27;,
+    &#x27;store&#x27;, &#x27;last&#x27;, ...; absolute paths), `model.output` the run&#x27;s folder.
+
+Notes
+-----
+The settings are checked before the run (`config.checked_values`): a value of the wrong type or shape is refused
+with an error naming its key. A relative file name in the configuration (ftrack: &#x27;case.track&#x27;) is taken
+relative to the folder `run` is called from, as `python -m pyrec_oop.control.main` takes it from the namelists; the
+run itself works in the output folder (where YREC&#x27;s unnamed files, such as Csound.dat, go). A relative folder under
+`paths` in a YAML file is relative to that file&#x27;s folder. A Grid (one Model per point, each run in
+    `output`/point_NNN) when some setting is a list (Config.axes).</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-main'>main</a></li>
+<li><a href='#def-run'>run</a></li>
+<li><a href='../../yrec-map/new/__init__.py.html#def-run'>run</a> <span class='muted'>(new/__init__.py)</span></li>
+</ul>
+<details><summary>External calls (11)</summary><p><code>RuntimeError</code>, <code>ValueError</code>, <code>config.expand</code>, <code>config.get</code>, <code>config.is_grid</code>, <code>enumerate</code>, <code>os.environ.get</code>, <code>os.getcwd</code> ×2, <code>out.mkdir</code>, <code>pathlib.Path</code> ×2, <code>str</code></p></details>
+<details open><summary>Flowchart of its calls, in order (11)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_as_config' title='_as_config in new/runner.py'>_as_config</a><a class='at' href='#L351' title='the call, line 351'>351</a></span><span class='arrow'>→</span><span class='call'><a href='#def-ran' title='ran in new/runner.py'>ran</a><a class='at' href='#L361' title='the call, line 361'>361</a></span><span class='arrow'>→</span><span class='call'><a href='../../yrec-map/new/config.py.html#def-checked_values' title='checked_values in new/config.py'>checked_values</a><a class='at' href='#L364' title='the call, line 364'>364</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_folders' title='_folders in new/runner.py'>_folders</a><a class='at' href='#L365' title='the call, line 365'>365</a></span><span class='arrow'>→</span><span class='call'><a href='#def-prepare_start' title='prepare_start in new/runner.py'>prepare_start</a><a class='at' href='#L373' title='the call, line 373'>373</a></span><span class='arrow'>→</span><span class='call'><a href='#def-ran' title='ran in new/runner.py'>ran</a><a class='at' href='#L375' title='the call, line 375'>375</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_run_child' title='_run_child in new/runner.py'>_run_child</a><a class='at' href='#L376' title='the call, line 376'>376</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_run_here' title='_run_here in new/runner.py'>_run_here</a><a class='at' href='#L378' title='the call, line 378'>378</a></span><span class='arrow'>→</span><span class='call'><a href='#def-save_written' title='save_written in new/runner.py'>save_written</a><a class='at' href='#L382' title='the call, line 382'>382</a></span><span class='arrow'>→</span><span class='call'><a href='#def-remove_start' title='remove_start in new/runner.py'>remove_start</a><a class='at' href='#L384' title='the call, line 384'>384</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_model_files' title='_model_files in new/runner.py'>_model_files</a><a class='at' href='#L388' title='the call, line 388'>388</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L305"><span class="ln">305</span>def run(config: str | Path | dict | Config, output: str | Path | None = None, *, yrec_input: str | Path | None = None,</span>
+<span class="line" id="L306"><span class="ln">306</span>        yrec_start: str | Path | None = None, private_start: bool = True, screen: str | Path | None = &#x27;screen.txt&#x27;,</span>
+<span class="line" id="L307"><span class="ln">307</span>        process: str = &#x27;auto&#x27;, mode: str = &#x27;product&#x27;):</span>
+<span class="line" id="L308"><span class="ln">308</span>    &quot;&quot;&quot;One case from a configuration (or one per grid point); its Model, with the run&#x27;s history.</span>
+<span class="line" id="L309"><span class="ln">309</span></span>
+<span class="line" id="L310"><span class="ln">310</span>    Parameters</span>
+<span class="line" id="L311"><span class="ln">311</span>    ----------</span>
+<span class="line" id="L312"><span class="ln">312</span>    config : str, Path, dict, or Config</span>
+<span class="line" id="L313"><span class="ln">313</span>        A YAML file, the settings as a dict ({group: {setting: value}}), or a Config.</span>
+<span class="line" id="L314"><span class="ln">314</span>    output : str or Path, optional</span>
+<span class="line" id="L315"><span class="ln">315</span>        The run&#x27;s folder, YREC_OUTPUT (else the configuration&#x27;s paths.output, the environment&#x27;s YREC_OUTPUT,</span>
+<span class="line" id="L316"><span class="ln">316</span>        or the current folder).</span>
+<span class="line" id="L317"><span class="ln">317</span>    yrec_input, yrec_start : str or Path, optional</span>
+<span class="line" id="L318"><span class="ln">318</span>        YREC&#x27;s input tables (YREC_INPUT) and starting models (YREC_START): else paths.input, paths.start, or</span>
+<span class="line" id="L319"><span class="ln">319</span>        the environment.</span>
+<span class="line" id="L320"><span class="ln">320</span>    private_start : bool, optional</span>
+<span class="line" id="L321"><span class="ln">321</span>        Run from a private tree of the starting models in the run&#x27;s folder (`prepare_start`, in</span>
+<span class="line" id="L322"><span class="ln">322</span>        `output`/pyrec_start_tree; removed after the run, the files the run wrote there first copied to the same</span>
+<span class="line" id="L323"><span class="ln">323</span>        place under `output`), so that the shared models are never written (default). False: YREC_START as given.</span>
+<span class="line" id="L324"><span class="ln">324</span>    screen : str or Path or None, optional</span>
+<span class="line" id="L325"><span class="ln">325</span>        The screen&#x27;s text: a file (relative to the run&#x27;s folder; default &#x27;screen.txt&#x27;), or None for this</span>
+<span class="line" id="L326"><span class="ln">326</span>        process&#x27;s standard output.</span>
+<span class="line" id="L327"><span class="ln">327</span>    process : str, optional</span>
+<span class="line" id="L328"><span class="ln">328</span>        &#x27;here&#x27; (this process; once per process), &#x27;child&#x27; (a new Python process), or &#x27;auto&#x27; (here for the first</span>
+<span class="line" id="L329"><span class="ln">329</span>        run in a process, then a child).</span>
+<span class="line" id="L330"><span class="ln">330</span>    mode : str, optional</span>
+<span class="line" id="L331"><span class="ln">331</span>        How a grid&#x27;s axes combine (&#x27;product&#x27; or &#x27;zip&#x27;; Config.expand).</span>
+<span class="line" id="L332"><span class="ln">332</span></span>
+<span class="line" id="L333"><span class="ln">333</span>    Returns</span>
+<span class="line" id="L334"><span class="ln">334</span>    -------</span>
+<span class="line" id="L335"><span class="ln">335</span>    Model, or Grid</span>
+<span class="line" id="L336"><span class="ln">336</span>        The Model after the run: `model.history` the run&#x27;s tracks (`model.history[&#x27;log_teff&#x27;]`, one row per</span>
+<span class="line" id="L337"><span class="ln">337</span>        step; its &#x27;step_years&#x27; and &#x27;timestep&#x27; are the next step&#x27;s length, as YREC&#x27;s track file holds it:</span>
+<span class="line" id="L338"><span class="ln">338</span>        pyrec_oop.history), `model.state` the final State, `model.files` YREC&#x27;s output files (&#x27;track&#x27;, &#x27;short&#x27;,</span>
+<span class="line" id="L339"><span class="ln">339</span>        &#x27;store&#x27;, &#x27;last&#x27;, ...; absolute paths), `model.output` the run&#x27;s folder.</span>
+<span class="line" id="L340"><span class="ln">340</span></span>
+<span class="line" id="L341"><span class="ln">341</span>    Notes</span>
+<span class="line" id="L342"><span class="ln">342</span>    -----</span>
+<span class="line" id="L343"><span class="ln">343</span>    The settings are checked before the run (`config.checked_values`): a value of the wrong type or shape is refused</span>
+<span class="line" id="L344"><span class="ln">344</span>    with an error naming its key. A relative file name in the configuration (ftrack: &#x27;case.track&#x27;) is taken</span>
+<span class="line" id="L345"><span class="ln">345</span>    relative to the folder `run` is called from, as `python -m pyrec_oop.control.main` takes it from the namelists; the</span>
+<span class="line" id="L346"><span class="ln">346</span>    run itself works in the output folder (where YREC&#x27;s unnamed files, such as Csound.dat, go). A relative folder under</span>
+<span class="line" id="L347"><span class="ln">347</span>    `paths` in a YAML file is relative to that file&#x27;s folder. A Grid (one Model per point, each run in</span>
+<span class="line" id="L348"><span class="ln">348</span>        `output`/point_NNN) when some setting is a list (Config.axes).</span>
+<span class="line" id="L349"><span class="ln">349</span></span>
+<span class="line" id="L350"><span class="ln">350</span>    &quot;&quot;&quot;</span>
+<span class="line" id="L351"><span class="ln">351</span>    config = <a href="#def-_as_config" title="_as_config in new/runner.py">_as_config</a>(config)</span>
+<span class="line" id="L352"><span class="ln">352</span>    if config.is_grid():</span>
+<span class="line" id="L353"><span class="ln">353</span>        from pyrec_oop.grid import Grid</span>
+<span class="line" id="L354"><span class="ln">354</span>        base = Path(output or config.get(&#x27;paths&#x27;, &#x27;output&#x27;) or os.environ.get(&#x27;YREC_OUTPUT&#x27;) or os.getcwd())</span>
+<span class="line" id="L355"><span class="ln">355</span>        points = config.expand(mode)</span>
+<span class="line" id="L356"><span class="ln">356</span>        models = [<a href="#def-run" title="run in new/runner.py">run</a>(point, base / f&quot;point_{i:03d}&quot;, yrec_input=yrec_input, yrec_start=yrec_start,</span>
+<span class="line" id="L357"><span class="ln">357</span>                      private_start=private_start, screen=screen, process=process) for i, point in enumerate(points)]</span>
+<span class="line" id="L358"><span class="ln">358</span>        return Grid.<a href="../../yrec-map/new/grid.py.html#def-Grid.from_models" title="Grid.from_models in new/grid.py">from_models</a>(config, models, mode)</span>
+<span class="line" id="L359"><span class="ln">359</span>    if process not in (&#x27;auto&#x27;, &#x27;here&#x27;, &#x27;child&#x27;):</span>
+<span class="line" id="L360"><span class="ln">360</span>        raise ValueError(f&quot;process {process!r}: expected &#x27;auto&#x27;, &#x27;here&#x27;, or &#x27;child&#x27;&quot;)</span>
+<span class="line" id="L361"><span class="ln">361</span>    if process == &#x27;here&#x27; and <a href="#def-ran" title="ran in new/runner.py">ran</a>():</span>
+<span class="line" id="L362"><span class="ln">362</span>        raise RuntimeError(&quot;run: this process has run a case already (pyrec&#x27;s modules hold its state); &quot;</span>
+<span class="line" id="L363"><span class="ln">363</span>                           &quot;use process=&#x27;child&#x27; or &#x27;auto&#x27;&quot;)</span>
+<span class="line" id="L364"><span class="ln">364</span>    values = cfg.<a href="../../yrec-map/new/config.py.html#def-checked_values" title="checked_values in new/config.py">checked_values</a>(config)      # every value checked before anything is changed</span>
+<span class="line" id="L365"><span class="ln">365</span>    folders = <a href="#def-_folders" title="_folders in new/runner.py">_folders</a>(config, output, yrec_input, yrec_start)</span>
+<span class="line" id="L366"><span class="ln">366</span>    cwd = os.getcwd()</span>
+<span class="line" id="L367"><span class="ln">367</span>    out = Path(folders[&#x27;YREC_OUTPUT&#x27;])</span>
+<span class="line" id="L368"><span class="ln">368</span>    out.mkdir(parents=True, exist_ok=True)</span>
+<span class="line" id="L369"><span class="ln">369</span>    tree = None</span>
+<span class="line" id="L370"><span class="ln">370</span>    screen_path = None if screen is None else out / screen</span>
+<span class="line" id="L371"><span class="ln">371</span>    try:</span>
+<span class="line" id="L372"><span class="ln">372</span>        if private_start:</span>
+<span class="line" id="L373"><span class="ln">373</span>            tree = <a href="#def-prepare_start" title="prepare_start in new/runner.py">prepare_start</a>(folders[&#x27;YREC_START&#x27;], out, config)</span>
+<span class="line" id="L374"><span class="ln">374</span>            folders[&#x27;YREC_START&#x27;] = str(tree)</span>
+<span class="line" id="L375"><span class="ln">375</span>        if process == &#x27;child&#x27; or (process == &#x27;auto&#x27; and <a href="#def-ran" title="ran in new/runner.py">ran</a>()):</span>
+<span class="line" id="L376"><span class="ln">376</span>            model = <a href="#def-_run_child" title="_run_child in new/runner.py">_run_child</a>(config, folders, screen_path)</span>
+<span class="line" id="L377"><span class="ln">377</span>        else:</span>
+<span class="line" id="L378"><span class="ln">378</span>            model = <a href="#def-_run_here" title="_run_here in new/runner.py">_run_here</a>(config, values, folders, screen_path)</span>
+<span class="line" id="L379"><span class="ln">379</span>    finally:</span>
+<span class="line" id="L380"><span class="ln">380</span>        if tree is not None:</span>
+<span class="line" id="L381"><span class="ln">381</span>            try:</span>
+<span class="line" id="L382"><span class="ln">382</span>                <a href="#def-save_written" title="save_written in new/runner.py">save_written</a>(tree, out)</span>
+<span class="line" id="L383"><span class="ln">383</span>            finally:</span>
+<span class="line" id="L384"><span class="ln">384</span>                <a href="#def-remove_start" title="remove_start in new/runner.py">remove_start</a>(tree)</span>
+<span class="line" id="L385"><span class="ln">385</span>    if model is not None:</span>
+<span class="line" id="L386"><span class="ln">386</span>        model.config = config</span>
+<span class="line" id="L387"><span class="ln">387</span>        model.output = out</span>
+<span class="line" id="L388"><span class="ln">388</span>        model.files = <a href="#def-_model_files" title="_model_files in new/runner.py">_model_files</a>(config, folders, cwd, tree, out)</span>
+<span class="line" id="L389"><span class="ln">389</span>    return model</span></pre></details>
+</section>
+<section class='def' id='def-main'><h3><span id="L390"></span><span id="L391"></span><span id="L412"></span><span id="L413"></span><span id="L414"></span><span id="L415"></span><span class='kind'>function</span>main</h3>
+<p class='muted'>lines 392–411</p>
+<pre>def main(argv: list[str] | None = None) -&gt; None:</pre>
+
+<details open><summary>Comments before it</summary><pre class='doc'>python -m pyrec_oop.runner CONFIG.yaml: one case, the screen on standard output, as pyrec_oop.control.main&#x27;s.</pre></details>
+
+
+<p><strong>Called by</strong></p><ul class='calls'>
+<li><a href='#def-_module_level_'>(module level)</a></li>
+</ul>
+<details><summary>External calls (7)</summary><p><code>argparse.ArgumentParser</code>, <code>model.history.to_npz</code>, <code>model.state.to_npz</code>, <code>parser.add_argument</code> ×5, <code>parser.parse_args</code>, <code>pathlib.Path</code>, <code>save.mkdir</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-run' title='run in new/runner.py'>run</a><a class='at' href='#L406' title='the call, line 406'>406</a></span></div></div></details>
+
+<details><summary>Source (Fortran)</summary><pre class='src'><span class="line" id="L392"><span class="ln">392</span>def main(argv: list[str] | None = None) -&gt; None:</span>
+<span class="line" id="L393"><span class="ln">393</span>    &quot;&quot;&quot;python -m pyrec_oop.runner CONFIG.yaml: one case, the screen on standard output, as pyrec_oop.control.main&#x27;s.&quot;&quot;&quot;</span>
+<span class="line" id="L394"><span class="ln">394</span></span>
+<span class="line" id="L395"><span class="ln">395</span>    parser = argparse.ArgumentParser(prog=&#x27;python -m pyrec_oop.runner&#x27;, description=main.__doc__)</span>
+<span class="line" id="L396"><span class="ln">396</span>    parser.add_argument(&#x27;config&#x27;, help=&#x27;the YAML configuration&#x27;)</span>
+<span class="line" id="L397"><span class="ln">397</span>    parser.add_argument(&#x27;--output&#x27;, help=&#x27;the run folder (YREC_OUTPUT); default: paths.output, $YREC_OUTPUT, or .&#x27;)</span>
+<span class="line" id="L398"><span class="ln">398</span>    parser.add_argument(&#x27;--start-as-is&#x27;, action=&#x27;store_true&#x27;,</span>
+<span class="line" id="L399"><span class="ln">399</span>                        help=&#x27;use YREC_START as given (no private tree of the starting models)&#x27;)</span>
+<span class="line" id="L400"><span class="ln">400</span>    parser.add_argument(&#x27;--save&#x27;, help=&#x27;a folder for the final State and the history (state.npz, history.npz)&#x27;)</span>
+<span class="line" id="L401"><span class="ln">401</span>    parser.add_argument(&#x27;--label&#x27;, help=&#x27;printed where the namelists\&#x27; paths would be (default: the YAML path)&#x27;)</span>
+<span class="line" id="L402"><span class="ln">402</span>    args = parser.parse_args(argv)</span>
+<span class="line" id="L403"><span class="ln">403</span>    config = Config.<a href="../../yrec-map/new/config.py.html#def-Config.load" title="Config.load in new/config.py">load</a>(args.config)</span>
+<span class="line" id="L404"><span class="ln">404</span>    if args.label:</span>
+<span class="line" id="L405"><span class="ln">405</span>        config.source = args.label</span>
+<span class="line" id="L406"><span class="ln">406</span>    model = <a href="#def-run" title="run in new/runner.py">run</a>(config, args.output, private_start=not args.start_as_is, screen=None, process=&#x27;here&#x27;)</span>
+<span class="line" id="L407"><span class="ln">407</span>    if args.save and model is not None:</span>
+<span class="line" id="L408"><span class="ln">408</span>        save = Path(args.save)</span>
+<span class="line" id="L409"><span class="ln">409</span>        save.mkdir(parents=True, exist_ok=True)</span>
+<span class="line" id="L410"><span class="ln">410</span>        model.state.to_npz(save / &#x27;state.npz&#x27;)</span>
+<span class="line" id="L411"><span class="ln">411</span>        model.history.to_npz(save / &#x27;history.npz&#x27;)</span></pre></details>
+</section>
+</main></body></html>
