@@ -72,8 +72,8 @@ Every whole run of the 1 M☉ ZAMS case with the opacity family's kernel bound i
 The opacity's static method and what it calls, from [the generated tree](tree.md) (shortened):
 
 ```text
-[C] pyrec_oop/opacity/default.py:Opacity (the family's default class: its compiled static methods)
-`-- [C] pyrec_oop/opacity/default.Opacity.point (inline, no-NRT) <opacity>
+[C] pyrec/physics/opacity.py:Opacity (the family's default class: its compiled static methods)
+`-- [C] pyrec.physics.opacity.Opacity.point (inline, no-NRT) <opacity>
     `-- [C] getopac._getopac_nb (no-NRT) <opacity>
         |-- [C] condopacpint._condopacpint_nb (no-NRT) <opacity>
         |   |-- [C] condopacp._condopacp_nb (no-NRT) <opacity>
@@ -85,4 +85,4 @@ The opacity's static method and what it calls, from [the generated tree](tree.md
         `-- [C] getopal95._getopal95_nb (no-NRT) <opacity>
 ```
 
-It is called by `qenv._getopac_c` (the envelope's integrands) and by `coefft._coefft_nb` (the solver's loop). Were the opacity a plain-Python family, 11 kernels would run as Python: `Opacity.point`, the solver's loop, and nine of the envelope's (its two integration loops and the kernels between them and the opacity). A plain subclass of the default would still enter getopac's compiled kernel from Python at every point ([The compiled tree](tree.md)).
+It is called by `qenv._getopac_c` (the envelope's integrands), by `coefft._coefft_nb` (the solver's loop), and by `physic._physic_nb` (PHYSIC's loop over the shells). Were the opacity a plain-Python family, 12 kernels would run as Python: `Opacity.point`, the solver's loop, PHYSIC's kernel, and nine of the envelope's (its two integration loops and the kernels between them and the opacity). A plain subclass of the default would still enter getopac's compiled kernel from Python at every point ([The compiled tree](tree.md)).

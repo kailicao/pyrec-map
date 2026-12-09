@@ -2,23 +2,26 @@
 
 Case `Test_solarAAG21_dif` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** "The base case, with diffusion turned on and the AAG21 mixture" (`testsuite.md`): opacity tables for the Asplund et al. 2021 mixture (`FLIV95 = …/op05/AAG2021zx0.0187.tab`), a lower metallicity, and the isotope ratios set (`ISETISO = 1`). The namelist sets `ISETMIX = 1` but leaves `AMIX = 'AAG21'` commented out, so PARMIN's default `'GS98'` applies ([parmin.f, line 509](https://github.com/yreclab/yrec/blob/7be4133/src/parmin.f#L509)): Open questions, 1.
+**What it teaches.** "The base case, with diffusion turned on and the AAG21 mixture" (`testsuite.md`): opacity tables for the Asplund et al. 2021 mixture (`FLIV95 = …/op05/AAG2021zx0.0187.tab`), a lower metallicity, and the isotope ratios set (`ISETISO = 1`). The namelist sets `ISETMIX = 1` but leaves `AMIX = 'AAG21'` commented out, so PARMIN's default `'GS98'` applies ([parmin.f, line 509](https://github.com/yreclab/yrec/blob/7be4133/src/parmin.f#L509)); whether the case means it is open.
 
-**Length.** About 1,200 models, to 4.568 Gyr (`parmin.f`'s notes, bug 2).
+**Length.** About 1,200 models, to 4.568 Gyr (pyrec-map's page of `parmin.f`, bug 2).
 
-**Families of work** (beyond the ZAMS path): P, C, X, D.
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): the pulsation output (`LPULSE`), the core fitting point and extra iterations (`LCORE`, `NITER3`, `NITER4`), phase changes without a switch (a brief convective core early on the main sequence), and diffusion and settling.
 
 The notebook: [`tutorials/Test_solarAAG21_dif.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_solarAAG21_dif.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_solarAAG21_dif'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['ISETMIX', 'ISETISO', 'FLIV95', 'FOPAL
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -122,4 +125,4 @@ tu.plot_vs_age(track, ['B8_neut', 'Be7_neut'])
 
 Run with `ISETMIX = 0` and compare: what the mixture switch changes.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

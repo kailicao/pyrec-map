@@ -2,23 +2,26 @@
 
 Case `Test_m1p0feh+0p0_GN93_TAHB` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** "A solar-mass core He-burning model evolved from a zero-age horizontal branch seed to central Y = 0.0004. Mixing length of 1.68 is assumed. No semi-convection or overshooting. … Abundances and associated atomic opacity table mixtures are GN93 … in order to be consistent with the seed model. The first run is a rescaling to the desired metallicity, and the second is the evolution run" (`README_TAHB.md`). The README says "no diffusion," while the namelist turns settling on (Open questions, 3).
+**What it teaches.** "A solar-mass core He-burning model evolved from a zero-age horizontal branch seed to central Y = 0.0004. Mixing length of 1.68 is assumed. No semi-convection or overshooting. … Abundances and associated atomic opacity table mixtures are GN93 … in order to be consistent with the seed model. The first run is a rescaling to the desired metallicity, and the second is the evolution run" (`README_TAHB.md`). The README says "no diffusion," while the namelist turns settling on; which is meant is open.
 
 **Length.** Not stated.
 
-**Families of work** (beyond the ZAMS path): H, D, K, O, T.
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): helium burning, diffusion and settling, rescaling runs, output without `LSTCH`, and the triangle time step (`LTRIST`).
 
 The notebook: [`tutorials/Test_m1p0feh+0p0_GN93_TAHB.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_m1p0feh+0p0_GN93_TAHB.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_m1p0feh+0p0_GN93_TAHB'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['FFIRST', 'KINDRN', 'RSCLX', 'RSCLZ', 
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -123,4 +126,4 @@ tu.plot_convection(track)
 
 Turn on semiconvection (`LSEMIC`), which the README excludes; `KNOWN_ISSUES.md`, issue 44, says it "cannot be combined with any overshoot," and overshoot is off here.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

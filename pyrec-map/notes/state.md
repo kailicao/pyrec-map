@@ -21,7 +21,7 @@ The run's driver does the test when asked (`PYREC_COPY_AT=k`): After step $`k`$ 
 
 Two carried values were already in the `State`: eqsaha's starting guess for the Saha equations, `saha_guess` (each EOS call starts its Newton iteration from the last call's result, which changes results), and the network's saved scalars, `network_saved` (engeb's `SAVE`d values, read only below `TCUT(1)`).
 
-**Shared arrays.** While the default families wrap the Fortran-tracking pyrec, the running model's `State` is a view of pyrec's own arrays: Its arrays are the very arrays pyrec's routines and kernels read, and its scalars are copied into pyrec's modules before each stage and back after it. Some of those arrays are also held inside the kernels' data tuples (eqsaha's guess is one), so a copy or a restore writes values into the arrays in place and never replaces an array: Replacing one would cut it off from the tuples that hold it. After every stage the model checks that each `State` array is still pyrec's.
+**Shared arrays.** While the default families wrap the translated routines, the running model's `State` is a view of the translated modules' arrays: Its arrays are the very arrays the translated routines and kernels read, and its scalars are copied into those modules before each stage and back after it. Some of those arrays are also held inside the kernels' data tuples (eqsaha's guess is one), so a copy or a restore writes values into the arrays in place and never replaces an array: Replacing one would cut it off from the tuples that hold it. After every stage the model checks that each `State` array is still the translated modules'.
 
 **Its reach.** The test covers the 1 M☉ ZAMS case only, in which rotation, diffusion, and mass loss are off. Whether the values below stay where they are on a case with those on is open.
 
@@ -176,8 +176,11 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `surface_x_table` | `xnew` | surface X of the current surface opacity table | mass fraction |  | carried | a cache of the opacity family? |
 | `surface_z_table` | `znew` | surface Z of the same | mass fraction |  | carried | a cache of the opacity family? |
 | `age_total` | `sage` | total age for disk locking | Gyr |  | carried | duplicate of age? |
-| `saha_guess` | `e`, `sahex1`, `sahex2` | Saha's starting guess: electrons per atom, He+ and He++ fractions (eqsaha.f's SAVE'd E, SAHEX1, SAHEX2; pyrec's eqsaha.sv, the kernels' ssv) |  | (3) | carried |  |
+| `saha_guess` | `e`, `sahex1`, `sahex2` | Saha's starting guess: electrons per atom, He+ and He++ fractions (eqsaha.f's SAVE'd E, SAHEX1, SAHEX2; the translated eqsaha.sv, the kernels' ssv) |  | (3) | carried |  |
 | `structure_timestep_on` | `lptime` | whether HTIMER's structure criterion (PTIME) is on (the setting LPTIME, switched off for good near the ZAMS) |  |  | carried |  |
+| `settling_on` | `ldify` | whether gravitational settling is on (the setting LDIFY, switched off for good below XMIN) |  |  | carried |  |
+| `solver_envelope_base_shell` | `jenv (crrect)` | the surface convection zone's base as CRRECT keeps it (its SAVE'd JENV, from MIX at levels 3 and 4) | shell index |  | carried |  |
+| `solver_core_shell` | `jcore (crrect)` | the core's edge as CRRECT keeps it (its SAVE'd JCORE, from MIX at levels 3 and 4; read nowhere) | shell index |  | work |  |
 | `molecular_opacity_table` | `capalex06` | Ferguson et al. 2005 (ALEX06) molecular log kappa at (molecular_table_x, molecular_table_z) (ALEX06TAB) | log10 cm^2 g^-1 | (85, 19) | carried |  |
 | `molecular_table_x` | `xe` | the X of molecular_opacity_table | mass fraction |  | carried |  |
 | `molecular_table_z` | `ze` | the Z of molecular_opacity_table | mass fraction |  | carried |  |

@@ -4,21 +4,24 @@ Case `Test_m0p95feh+0p0_GN93_TAHB` of YREC's test suite, run by PyREC from its Y
 
 **What it teaches.** "A rescaling of the envelope mass to achieve a total mass of 0.95 from a 0.9 Msun zero-age horizontal branch seed, and evolved to central Y = 0.0004 … The first run is a rescaling to the desired metallicity, the second run to the desired total mass, and the third run is the evolution run" (`README_TAHB.md`).
 
-**Length.** 966 models (`yrec-map/notes`, a suspected bug's run).
+**Length.** 966 models (pyrec-map's `yrec-map/notes`, a suspected bug's run).
 
-**Families of work** (beyond the ZAMS path): H, D, K, O, T.
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): helium burning, diffusion and settling, rescaling runs, output without `LSTCH`, and the triangle time step (`LTRIST`).
 
 The notebook: [`tutorials/Test_m0p95feh+0p0_GN93_TAHB.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_m0p95feh+0p0_GN93_TAHB.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_m0p95feh+0p0_GN93_TAHB'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['FFIRST', 'KINDRN', 'RSCLM', 'END_YCEN
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -122,4 +125,4 @@ tu.plot_central_abundances(tracks)
 
 Make `RSCLM(2)` an axis, 0.92, 0.95, 0.98: the horizontal branch's position against envelope mass.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

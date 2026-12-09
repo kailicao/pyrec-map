@@ -2,23 +2,26 @@
 
 Case `Test_solarGS98_SF3` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** The base solar model "with custom cross sections from Solar Fusion III" (`testsuite.md`): The 13 astrophysical S-factors, set in the physics namelist, replace the default Solar Fusion II rates. Only data changes; no new code runs (the test-suite notes).
+**What it teaches.** The base solar model "with custom cross sections from Solar Fusion III" (`testsuite.md`): The 13 astrophysical S-factors, set in the physics namelist, replace the default Solar Fusion II rates. Only data changes; no new code runs (read from the namelists and YREC's source).
 
-**Length.** To 4.568 Gyr (`ENDAGE(2)`); about 1,200–1,700 models, as the nine pulsation runs (`wrtmod.f`'s notes: 1,186 to 1,701 calls a run).
+**Length.** To 4.568 Gyr (`ENDAGE(2)`); about 1,200–1,700 models, as the nine pulsation runs (pyrec-map's page of `wrtmod.f`: 1,186 to 1,701 calls a run).
 
-**Families of work** (beyond the ZAMS path): P, C, X (data only).
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): the pulsation output (`LPULSE`), the core fitting point and extra iterations (`LCORE`, `NITER3`, `NITER4`), and phase changes without a switch (a brief convective core early on the main sequence); the cross sections themselves are data only.
 
 The notebook: [`tutorials/Test_solarGS98_SF3.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_solarGS98_SF3.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_solarGS98_SF3'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['S0_1_1', 'S0_3_3', 'S0_3_4', 'S0_1_12
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -128,4 +131,4 @@ tu.plot_vs_age(track, ['LogT_cen', 'X_cen'])
 
 Change only `S0_1_14` (the CNO cycle's slowest step, inferred from the physics) by $`\pm 10\%`$ and watch `CNO_lsun` and `N13_neut`.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

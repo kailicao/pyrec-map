@@ -6,19 +6,22 @@ Case `Test_m1p0feh+0p0GS98_base_TAMS` of YREC's test suite, run by PyREC from it
 
 **Length.** Up to `NMODLS(2) = 10000`; not stated.
 
-**Families of work** (beyond the ZAMS path): X (hydrogen exhaustion: branches for $`X`$ near 0 in `eqburn`, `kemcom`, `getopal95`).
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): core hydrogen exhaustion (branches for $`X`$ near 0 in `eqburn`, `kemcom`, and `getopal95`).
 
 The notebook: [`tutorials/Test_m1p0feh+0p0GS98_base_TAMS.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_m1p0feh+0p0GS98_base_TAMS.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_m1p0feh+0p0GS98_base_TAMS'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['END_XCEN']))
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -119,7 +122,7 @@ tu.plot_vs_age(track, ['MHshell_base', 'MHshell_mid', 'MHshell_top'])
 tu.plot_xy(track, 'LogD_cen', ['LogT_cen'])
 ```
 
-**5.** `Mco_core` against age: whether a small convective core appears (the test-suite notes leave it to a run).
+**5.** `Mco_core` against age: whether a small convective core appears (reading the code cannot settle it; a run shows it).
 
 ```python
 tu.plot_convection(track)
@@ -129,4 +132,4 @@ tu.plot_convection(track)
 
 Turn off core overshoot (`LOVSTC = .FALSE.`) and compare the main-sequence lifetime.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

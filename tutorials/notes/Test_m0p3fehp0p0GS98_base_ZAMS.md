@@ -2,23 +2,26 @@
 
 Case `Test_m0p3feh+0p0GS98_base_ZAMS` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** A 0.3 M☉ base model from a pre-main-sequence start (`m0300gs98z018804_prems.first`) to the ZAMS (`testsuite.md`, Evolution models). Its only difference from the ZAMS path is the start (the test-suite notes): A fully convective star (the notes' description) reaches the main sequence much later than the Sun (inferred).
+**What it teaches.** A 0.3 M☉ base model from a pre-main-sequence start (`m0300gs98z018804_prems.first`) to the ZAMS (`testsuite.md`, Evolution models). Its only difference from the ZAMS case's path (1.1) is the start (read from the namelists and YREC's source): A fully convective star reaches the main sequence much later than the Sun (inferred).
 
 **Length.** Not stated.
 
-**Families of work** (beyond the ZAMS path): (X).
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): phase changes without a switch (inferred).
 
 The notebook: [`tutorials/Test_m0p3feh+0p0GS98_base_ZAMS.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_m0p3feh+0p0GS98_base_ZAMS.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_m0p3feh+0p0GS98_base_ZAMS'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['FFIRST', 'END_XCEN']))
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -128,4 +131,4 @@ tu.plot_vs_age(track, ['H2_sur', 'Li7_sur', 'He3_cen'])
 
 Change `END_XCEN(2)` to stop earlier on the pre-main sequence (say 0.719) and compare the age at which the stop is reached.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

@@ -1,24 +1,27 @@
 # 1.1 A Sun-like star from its birthline to the ZAMS
 
-Case `SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS` of YREC's test suite, run by PyREC from its YAML configuration.
+YREC's sample case `SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS` (in `sample_cases/lowerMS/`, not one of the test suite's 51), run by PyREC from its YAML configuration.
 
 **What it teaches.** A 1 M☉ star of solar composition (GS98) contracts on the pre-main sequence from the deuterium birthline (start model `m1000gs98z018804_Dbl.first`) until hydrogen burning sets in at the core; the run stops when the central hydrogen falls to the ZAMS value, 0.7146 (`namelist_control.md`: "ZAMS: 0.714620"). It introduces YREC's kind cards: one card that rescales the start model's composition and mixing length and evolves it (pre-main sequence, "where there is no zero timestep solution"), then one that evolves it.
 
-**Length.** 268 models (models 22 to 289), stopping at 0.178 Gyr; the Fortran takes 10 s, pyrec 1.06 times that warm on the NPY path (pyrec's README, Status; `tests/results.md`).
+**Length.** 268 models (models 22 to 289), stopping at 0.178 Gyr; the Fortran takes 10 s, pyrec 1.06 times that warm on the NPY path (`docs/status.md`, The solar model to the Sun's age; `docs/speed.md`, The warm run).
 
-**Families of work** (beyond the ZAMS path): None beyond the ZAMS path (it defines that path: 168 files, the test-suite notes).
+**The ZAMS case's path.** This case's run defines it: the 168 of YREC's 282 source files it reaches. Each other notebook names what its case runs beyond this path.
 
 The notebook: [`tutorials/SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['NUMRUN', 'KINDRN', 'NMODLS', 'RSCLX',
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -129,4 +132,4 @@ tu.plot_convection(track)
 
 Make `CMIXLA` (both cards) a grid axis, 1.5, 1.7, 1.9, and compare the tracks' `log_Teff` at the ZAMS and the age at which `X_cen` reaches 0.7146.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

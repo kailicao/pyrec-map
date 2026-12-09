@@ -2,7 +2,7 @@
 
 *Part of [A new design for YREC](overview.md). Each family's default runs compiled (Numba), and a family in plain Python also works, with a warning. Since compiled code cannot call Python without leaving the compiled chain, a family in plain Python makes everything that calls it run in Python too. This page shows what that reaches: a table per family, a high-level tree of a step's stages, and each family's compiled static methods. All of it is generated from the code, not drawn by hand.*
 
-**How to read it.** A *kernel* is a function Numba compiles; a *chain* is a kernel with every kernel it calls, which Numba compiles together; a *top kernel* is one called from plain Python, at the head of a chain. [C] marks what runs compiled, [P] what runs as plain Python, [C/P] a mix; `<family>` is the family a kernel belongs to; *inline* and *no-NRT* are its Numba options (`inline='always'`, no reference counting). Names are Python's: `module.function`, the object-oriented version's classes under `pyrec_oop/`.
+**How to read it.** A *kernel* is a function Numba compiles; a *chain* is a kernel with every kernel it calls, which Numba compiles together; a *top kernel* is one called from plain Python, at the head of a chain. [C] marks what runs compiled, [P] what runs as plain Python, [C/P] a mix; `<family>` is the family a kernel belongs to; *inline* and *no-NRT* are its Numba options (`inline='always'`, no reference counting). Names are Python's: `module.function`, the package's own classes under `pyrec/` (the families in `physics/` and `numerics/`).
 
 ## The families' bindings
 
@@ -10,7 +10,7 @@ The compiled chains call the local families through module globals; in the objec
 
 @@BINDINGS@@
 
-The atmosphere's integrands are the Fortran-tracking pyrec's own qatm and qenv kernels, bound as the default class's static methods.
+The atmosphere's integrands are the translated qatm and qenv kernels, bound as the default class's static methods.
 
 ## What falls back when a family is plain
 
@@ -20,7 +20,7 @@ A plain family replaces the family's static methods with Python functions. Every
 
 The table is for a plain subclass that still calls the default's compiled kernels (as `point = EOS.point.py_func` does). A family written wholly in Python also runs its own routines in Python: the family's share in the next table, for example 82% of the Fortran's time for the EOS.
 
-The time columns: the Fortran run's own time (gprof, 5.47 s sampled in all) in the routines whose kernels would all run as Python, and, for the routines affected, the Fortran-tracking pyrec's time in its warm-run profile (14.0 s inside Python in all; pyrec's `tests/results.md`, Nov 17, 2026). The envelope's integration (envint) and the solver's loop (coefft) are most of pyrec's time and fall back for four of the five local families.
+The time columns: the Fortran run's own time (gprof, 5.47 s sampled in all) in the routines whose kernels would all run as Python, and, for the routines affected, the Fortran-tracking pyrec's time in its warm-run profile (14.0 s inside Python in all; pyrec's `docs/speed.md`, Nov 17, 2026). The envelope's integration (envint) and the solver's loop (coefft) are most of pyrec's time and fall back for four of the five local families.
 
 ## The families in the run
 
@@ -34,7 +34,7 @@ The step's stages ([One step](overview.md)) and, under each, the families reache
 
 @@HIGH@@
 
-PHYSIC appears under `solver` because the stages still reach pyrec's PHYSIC, through the routines the defaults wrap (HPOINT calls it) and through `families.profiles`, whose code holds both PHYSIC and `pyrec_oop.profiles` (the generator follows both branches); the object-oriented version drops it, its mean molecular weight and its shear limit going to two small modules ([The families' names](names.md)), once the defaults replace those routines.
+PHYSIC appears under `solver` because the stages still reach pyrec's PHYSIC, through the routines the defaults wrap (HPOINT calls it) and through `families.profiles` (the translated code imports the hook as `families`), whose code holds both PHYSIC and `pyrec.physics.profiles` (the generator follows both branches); the object-oriented version drops it, its mean molecular weight and its shear limit going to two small modules ([The families' names](names.md)), once the defaults replace those routines.
 
 ## Each family's compiled static methods
 
@@ -47,7 +47,7 @@ The local families' hot paths and the kernels they call; a kernel of another fam
 A generator, `compiled_tree.py`, reads the code without importing or running it (Python's `ast`) and writes the trees as Markdown and JSON in about 2 s:
 
 - **Kernels** are found by their Numba decorator, by an assignment that compiles a function, or as a compiled static method of a class; a kernel's calls are the names in its body that resolve, through the module's imports, to other kernels.
-- **The object-oriented version's hook** is read from pyrec's `families.py`: the chain modules and their kernels (`CHAINS`), the globals bound to a family's static method (`KERNELS`), and each family's default class. In the chain modules each global is resolved to the default's static method, as the generated chains bind it, and `families.chains().NAME` to the chain's kernel `NAME`.
+- **The package's hook** is read from pyrec's `support/hook.py`: the chain modules and their kernels (`CHAINS`), the globals bound to a family's static method (`KERNELS`), and each family's default class. In the chain modules each global is resolved to the default's static method, as the generated chains bind it, and `families.chains().NAME` to the chain's kernel `NAME`.
 - **Calls through the installed families** (`families.eqstat`, `families.atmosphere().atmosphere_plain`, …) are resolved to what the default class's attribute reaches, read from its code: a function bound to the attribute, in the class or in `__init__`, or what a plain method's body calls.
 - **Families** come from each Fortran routine's file (the overview's table, and the rest of the run's files placed by hand); a compiled static method belongs to its class's family.
 - **The run** is YREC's 1 M☉ ZAMS case: the routines it reaches and their time from gprof, and pyrec's profile for the Python's own time.

@@ -1,12 +1,19 @@
 """Assemble the design pages' generated parts (phase 3): the State's field table into state.md, the families' name
-tables into names.md, and the generated trees into tree.md, from the outputs in this folder.
+tables into names.md, and the generated trees into tree.md, from the outputs of pyrec's own scripts.
 
-  python3 scripts/design-pages/assemble.py GENERATED    # from the site's folder; writes pyrec-map/notes/
+  PYREC="${TMPDIR:-/tmp}/pyrec-main" GEN="${TMPDIR:-/tmp}/design-gen"       # from the site's folder
+  rm -rf "$PYREC" "$GEN" && mkdir -p "$PYREC" "$GEN/names" && git -C pyrec archive main | tar -x -C "$PYREC"
+  (cd "$PYREC" && python3 scripts/compiled_tree.py --pyrec "$PYREC" --callgraph "$OLDPWD/yrec-map/callgraph.json" \
+      --path-csv "$OLDPWD/build/solar/path.csv" --package pyrec --out "$GEN" \
+      && python3 scripts/export_names.py --package "$PYREC/pyrec" --out "$GEN/names")
+  python3 scripts/design-pages/assemble.py "$GEN" "$PYREC"                  # writes pyrec-map/notes/
 
-GENERATED is the folder that holds the tree generator's outputs (pyrec's scripts/compiled_tree.py): tree.md and
-names/names-families.md, names/names-state.md. The page sources (state-src.md, names-head.md, tree-src.md) are beside
-this file. The tree generator is imported from its file (it imports nothing of pyrec) to render the default classes'
-trees; it reads yrec-map/callgraph.json and build/solar/path.csv (a copy of scripts/solar/path.csv).
+GEN is the folder that holds the outputs of pyrec's scripts (`scripts/compiled_tree.py --package pyrec` and
+`scripts/export_names.py`): tree.md and names/names-families.md, names/names-state.md. PYREC is an export of pyrec's
+branch `main` as committed (`git -C pyrec archive main | tar -x -C PYREC`), never its working tree, as the build reads
+it. The page sources (state-src.md, names-head.md, tree-src.md) are beside this file. The tree generator is imported
+from PYREC's scripts/ (it imports nothing of the package) to render the default classes' trees; it reads
+yrec-map/callgraph.json and build/solar/path.csv (a copy of scripts/solar/path.csv).
 """
 
 import importlib.util
@@ -17,8 +24,8 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent                 # the page sources
 PROJECT = SRC.parent.parent                           # the site's folder, which holds pyrec/ and build/
 NOTES = PROJECT / "pyrec-map/notes"
-GEN = PROJECT / "pyrec/scripts/compiled_tree.py"
-HERE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None   # the generated inputs
+HERE = Path(sys.argv[1]).resolve() if len(sys.argv) > 2 else None   # the generated inputs
+PYREC = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None  # pyrec's main, exported
 
 
 def section(text: str, start: str, end: str) -> str:
@@ -31,16 +38,18 @@ def section(text: str, start: str, end: str) -> str:
 def class_trees() -> str:
     """Each local family's compiled static methods and what they call, as text trees (the atmosphere: its
     integrands, which are pyrec's qatm and qenv kernels)."""
-    spec = importlib.util.spec_from_file_location("compiled_tree", GEN)
+    sys.path.insert(0, str(PYREC / "scripts"))   # the tree generator's module_paths
+    spec = importlib.util.spec_from_file_location("compiled_tree", PYREC / "scripts/compiled_tree.py")
     ct = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ct)
+    ct.LAYOUT = ct.ModuleDir(PYREC)                # as its --pyrec sets it
     import json
-    code = ct.Code(PROJECT / "pyrec/pyrec", json.loads((PROJECT / "yrec-map/callgraph.json").read_text()),
-                   ct.read_path(PROJECT / "build/solar/path.csv"), PROJECT / "pyrec/pyrec_oop")
+    code = ct.Code(ct.ModuleDir(PYREC), json.loads((PROJECT / "yrec-map/callgraph.json").read_text()),
+                   ct.read_path(PROJECT / "build/solar/path.csv"), ct.PackageDir(PYREC / "pyrec"))
     out = []
-    picks = {"eos": ["pyrec_oop/eos.py:EOS"], "opacity": ["pyrec_oop/opacity.py:Opacity"],
-             "atmosphere": ["qatm.f:qatm", "qenv.f:qenv"], "network": ["pyrec_oop/network.py:Network"],
-             "convection": ["pyrec_oop/convection.py:Convection"]}
+    picks = {"eos": ["pyrec/physics/eos.py:EOS"], "opacity": ["pyrec/physics/opacity.py:Opacity"],
+             "atmosphere": ["qatm.f:qatm", "qenv.f:qenv"], "network": ["pyrec/physics/network.py:Network"],
+             "convection": ["pyrec/physics/convection.py:Convection"]}
     keep = {"qatm.f:qatm": {"qatm._qatm_k"}, "qenv.f:qenv": {"qenv._qenv_k"}}
     for fam, routines in picks.items():
         tree = ct.family_tree(code, fam)
@@ -49,10 +58,10 @@ def class_trees() -> str:
             if r["routine"] not in routines:
                 continue
             kernels = [k for k in r["kernels"] if r["routine"] not in keep or k["kernel"] in keep[r["routine"]]]
-            if r.get("oop"):
+            if r.get("package"):
                 lines.append(f"[C] {r['routine']}")
             elif fam == "atmosphere" and not lines:
-                lines.append("[C] pyrec_oop/atmosphere.py:Atmosphere (its integrands: pyrec's qatm and qenv kernels)")
+                lines.append("[C] pyrec/physics/atmosphere.py:Atmosphere (its integrands: the qatm and qenv kernels)")
             for i, k in enumerate(kernels):
                 ct._render_kernel(code, k, "", i == len(kernels) - 1, lines)
         out += [f"### `{fam}`", "", "```text", *lines, "```", ""]

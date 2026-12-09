@@ -4,21 +4,24 @@ Case `Test_solarGS98_base` of YREC's test suite, run by PyREC from its YAML conf
 
 **What it teaches.** The same star carried on along the main sequence to 4.568 Gyr: YREC's base-case solar model ("No diffusion, no rotation, and with a gray atmosphere," `testsuite.md`). Its helium, metallicity, and mixing length are the solar calibration (namelist comments), so the model is meant to match the Sun's luminosity and radius at that age; the calibration itself is not run here (`LCALS` is off). It also introduces two numerical controls, the inner fitting point moved inward by a Taylor expansion (`LCORE`) and iterations between the structure and the burning (`NITER3`, `NITER4`), as well as pulsation output.
 
-**Length.** 1,199 models (22 to 1220); the Fortran 85–88 s; pyrec 1.07–1.44 times that with `coefft`'s pulsation kernel (pyrec's README).
+**Length.** 1,199 models (22 to 1220); the Fortran 85–88 s; pyrec 1.07–1.44 times that with `coefft`'s pulsation kernel (`docs/status.md`, The solar model to the Sun's age).
 
-**Families of work** (beyond the ZAMS path): P, C, X.
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): the pulsation output (`LPULSE`), the core fitting point and extra iterations (`LCORE`, `NITER3`, `NITER4`), and phase changes without a switch (a brief convective core early on the main sequence).
 
 The notebook: [`tutorials/Test_solarGS98_base.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_solarGS98_base.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_solarGS98_base'
@@ -39,7 +42,7 @@ tu.show_families(config)
 
 ### What this case sets
 
-Beyond case 1.1: `ENDAGE(2) = 4.568D9`: stop at 4.568 Gyr (in years; no `END_XCEN`). `LCORE = .TRUE.`, `FCORE = 10.0D0`: the central fitting point moved inward. `NITER3 = NITER4 = 40`. `LPULSE = .TRUE.`, `IPVER = 3`: the `.pmod`, `.penv`, and `.patm` files. `LSENV0A(1) = .FALSE.`. Tolerances about 1,000 times tighter (`HTOLER`) and smaller timestep limits (the test-suite notes).
+Beyond case 1.1: `ENDAGE(2) = 4.568D9`: stop at 4.568 Gyr (in years; no `END_XCEN`). `LCORE = .TRUE.`, `FCORE = 10.0D0`: the central fitting point moved inward. `NITER3 = NITER4 = 40`. `LPULSE = .TRUE.`, `IPVER = 3`: the `.pmod`, `.penv`, and `.patm` files. `LSENV0A(1) = .FALSE.`. Tolerances about 1,000 times tighter (`HTOLER`) and smaller timestep limits (read from the namelists).
 
 The same settings in the YAML (per-kind-card lists hold one value per kind card):
 
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['ENDAGE', 'END_XCEN', 'LCORE', 'FCORE'
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -134,4 +137,4 @@ tu.plot_vs_age(track, ['pp_neut', 'Be7_neut', 'B8_neut', 'Cl_snu', 'Ga_snu'])
 
 Vary `CMIXLA` by $`\pm 0.1`$ and see how far `LogR_rsun` at 4.568 Gyr leaves 0: why a solar model must be calibrated.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

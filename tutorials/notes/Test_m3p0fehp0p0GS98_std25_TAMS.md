@@ -2,23 +2,26 @@
 
 Case `Test_m3p0feh+0p0GS98_std25_TAMS` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** A 3 M☉ base model, "no diffusion, no rotation" (its `DESCRIP`), from the deuterium birthline to the TAMS. Its first card rescales the mass (`RSCLM(1) = 3.0`), which runs `rscale`'s mass branch (the test-suite notes). Above about 2.4 M☉ the start models are too compact to resolve the deuterium birthline (`KNOWN_ISSUES.md`, issue 39), which a notebook can say.
+**What it teaches.** A 3 M☉ base model, "no diffusion, no rotation" (its `DESCRIP`), from the deuterium birthline to the TAMS. Its first card rescales the mass (`RSCLM(1) = 3.0`), which runs `rscale`'s mass branch (read from YREC's source). Above about 2.4 M☉ the start models are too compact to resolve the deuterium birthline (`KNOWN_ISSUES.md`, issue 39), which a notebook can say.
 
 **Length.** Not stated. Its `.last` model starts 9.2.
 
-**Families of work** (beyond the ZAMS path): K, X, (N near the TAMS).
+**Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): rescaling runs, phase changes without a switch (a convective core from the zero-age main sequence to core hydrogen exhaustion), and neutrino losses near the TAMS (inferred).
 
 The notebook: [`tutorials/Test_m3p0feh+0p0GS98_std25_TAMS.ipynb`](https://github.com/kailicao/pyrec/blob/main/tutorials/Test_m3p0feh+0p0GS98_std25_TAMS.ipynb) in pyrec's repository (stored unexecuted; run it as `tutorials/README.md` says).
 
 ```python
+import importlib.util
 import os
 import sys
 from pathlib import Path
 
-# The pyrec to run: $TUTORIAL_PYREC, else this repository (the folder above tutorials/).
-PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
-sys.path.insert(0, PYREC)
-os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
+# The pyrec to run: $TUTORIAL_PYREC if set, else the installed package, else this repository (the folder above
+# tutorials/), which is then put on the path.
+if os.environ.get('TUTORIAL_PYREC') or importlib.util.find_spec('pyrec') is None:
+    PYREC = os.environ.setdefault('TUTORIAL_PYREC', str(Path('..').resolve()))
+    sys.path.insert(0, PYREC)
+    os.environ['PYTHONPATH'] = os.pathsep.join([PYREC] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 import tutorial_utils as tu
 
 CASE = 'Test_m3p0feh+0p0GS98_std25_TAMS'
@@ -49,7 +52,7 @@ tu.show_settings(tu.key_settings(config, ['FFIRST', 'RSCLM', 'END_XCEN', 'ALPHAC
 
 ## The run
 
-`run_case` runs the case into `RUN_DIR` through `pyrec_oop.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
+`run_case` runs the case into `RUN_DIR` through `pyrec.run(config)` and returns where YREC's output files are, with the run's `Model` (`result.model`), whose `history` holds one row per step as NumPy arrays. With `TUTORIAL_DRY=1` the notebook skips the run and reads a stored run of the case instead.
 
 ```python
 if DRY:
@@ -129,4 +132,4 @@ tu.plot_vs_age(track, ['Neut_lsun'])
 
 Make `ALPHAC` an axis, 0.0, 0.2, 0.3: the core's size and the main-sequence lifetime.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec_oop.run` then runs one model per value.
+A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.

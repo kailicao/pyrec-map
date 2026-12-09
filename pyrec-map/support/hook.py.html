@@ -1,0 +1,883 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/support/hook.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ pyrec / support/hook.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-PyrecOpacity'>PyrecOpacity</a></li><li><a href='#def-PyrecOpacity.__init__'>PyrecOpacity.__init__</a></li><li><a href='#def-PyrecOpacity.kernel_args'>PyrecOpacity.kernel_args</a></li><li><a href='#def-PyrecOpacity.kernel_args_out'>PyrecOpacity.kernel_args_out</a></li><li><a href='#def-PyrecEOS'>PyrecEOS</a></li><li><a href='#def-PyrecEOS.kernel_args'>PyrecEOS.kernel_args</a></li><li><a href='#def-PyrecEOS.serves'>PyrecEOS.serves</a></li><li><a href='#def-PyrecEOS.plain'>PyrecEOS.plain</a></li><li><a href='#def-PyrecConvection'>PyrecConvection</a></li><li><a href='#def-PyrecConvection.kernel_args'>PyrecConvection.kernel_args</a></li><li><a href='#def-PyrecConvection.serves'>PyrecConvection.serves</a></li><li><a href='#def-PyrecAtmosphere'>PyrecAtmosphere</a></li><li><a href='#def-PyrecAtmosphere.__init__'>PyrecAtmosphere.__init__</a></li><li><a href='#def-PyrecAtmosphere.kernel_args'>PyrecAtmosphere.kernel_args</a></li><li><a href='#def-_families_on'>_families_on</a></li><li><a href='#def-_default'>_default</a></li><li><a href='#def-install'>install</a></li><li><a href='#def-installed'>installed</a></li><li><a href='#def-_family'>_family</a></li><li><a href='#def-opacity'>opacity</a></li><li><a href='#def-eos'>eos</a></li><li><a href='#def-convection'>convection</a></li><li><a href='#def-atmosphere'>atmosphere</a></li><li><a href='#def-network'>network</a></li><li><a href='#def-stage'>stage</a></li><li><a href='#def-chains_serve'>chains_serve</a></li><li><a href='#def-convection_args'>convection_args</a></li><li><a href='#def-saha_guess'>saha_guess</a></li><li><a href='#def-eos_chain_args'>eos_chain_args</a></li><li><a href='#def-eqstat'>eqstat</a></li><li><a href='#def-profiles'>profiles</a></li><li><a href='#def-stitch'>stitch</a></li><li><a href='#def-view'>view</a></li><li><a href='#def-state_view'>state_view</a></li><li><a href='#def-state_back'>state_back</a></li><li><a href='#def-stop_outcome'>stop_outcome</a></li><li><a href='#def-driver'>driver</a></li><li><a href='#def-_pyrec_own'>_pyrec_own</a></li><li><a href='#def-chains'>chains</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>support/hook.py</h1>
+<p class='muted'>pyrec: 411 lines · 39 definitions</p>
+<pre class='doc'>The hook through which the translated code&#x27;s compiled chains and its model loop (main.step()) call the installed
+families. Not a Fortran file.
+
+The chains name each family&#x27;s kernel as a module global, bound in the chain modules to the translated code&#x27;s own
+kernel:
+
+- `opacity_point(dl, tl, x, z, fxion, data)` (getopac._getopac_point): coefft&#x27;s loop; qenv&#x27;s and qatm&#x27;s kernels.
+- `eos_point(tl, pl, dl, x, z, comp, fxion, qdt, qdp, qcp, dela, lderiv, latmo, ksaha, xxdh, yydh, zzdh, idtscv, idp,
+  k3, l2, saha_guess, data)` (eqstat2._eos_point): coefft&#x27;s loop directly, the envelope&#x27;s chain through
+  eqstat._eqstat_k. eqsaha&#x27;s starting guess (saha_guess) is State&#x27;s; the run&#x27;s array is the one the translated plain
+  eqsaha shares (saha_guess()), which the Model&#x27;s State shares (pyrec.support.bridge).
+- `convection_point(tl, ..., lderiv, fpl, ftl, cmixl, iovim, data)` (tpgrad._tpgrad_point): coefft&#x27;s loop; qenv&#x27;s
+  kernel.
+- `atmosphere_point(...)`, `envelope_point(...)` (qatm._qatm_k, qenv._qenv_k: the integrands): mmid._deriv_k.
+- `network_point(dl, tl, hcomp, iu, hrs, data)`, `network_serves(tl, data)` (engeb._engeb_point, _engeb_serves):
+  coefft&#x27;s loop.
+
+When families are installed (YREC&#x27;s defaults unless PYREC_FAMILIES is &quot;0&quot;), chains() returns the chain functions
+generated by pyrec.support.gen: copies of the chain modules&#x27; kernels in which those globals are the families&#x27; static
+methods. A family kernel that is itself one of the chains&#x27; kernels (the default atmosphere&#x27;s integrands) is bound to
+its generated copy. With PYREC_FAMILIES=0, chains() returns the translated code&#x27;s own kernels.
+
+The stage families (rezoner, solver, timestep: the numerics families; network, diffusion, rotation, mass_loss: the
+physics stage families) are called by main.step() through stage(); the Model (pyrec.model) installs its Physics&#x27; and
+Numerics&#x27; families here (install).
+
+The switches, read from the environment:
+
+- `PYREC_FAMILIES=0`: the run uses the translated routines&#x27; own bindings for the equation of state, opacity,
+  atmosphere, and convection, and the translated model loop (`main.step()`) instead of the Model; the network,
+  diffusion, rotation, and mass loss run their defaults either way.
+- `PYREC_MODEL=0`, `PYREC_STAGES` (a comma-separated list of stages): a fallback that runs the families from the
+  translated model loop, `main.step()`, instead of the Model, for all stages or the listed ones.
+
+Functions
+---------
+install : Install families by name, dropping the chains resolved so far.
+installed : The families installed so far.
+opacity, eos, convection, atmosphere, network : The installed family (the default installed at the first call).
+stage : The installed stage family.
+chains_serve : Whether the chains&#x27; kernels serve the run&#x27;s settings (the families&#x27; `serves`).
+convection_args : The convection family&#x27;s data for a chain, with the caller&#x27;s log Teff.
+saha_guess, eos_chain_args, eqstat : The EOS&#x27;s carried guess, the envelope chain&#x27;s EOS context, the plain EOS call.
+profiles : The physics at every shell, where YREC calls physic.
+stitch : The .store profile&#x27;s writer.
+view, state_view, state_back, stop_outcome : States for the stage families; YREC&#x27;s stops.
+chains : The chain functions for the installed families, by name.
+driver : The YRECDriver that runs each kind card with a Model, or None for the translated model loop.
+
+Classes
+-------
+PyrecOpacity, PyrecEOS, PyrecConvection, PyrecAtmosphere : The translated routines&#x27; own bindings, as family-like
+    objects.</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-PyrecOpacity'><h3><span class='kind'>class</span>PyrecOpacity</h3>
+<p class='muted'><a href='#L102-L116'>lines 102–116</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The translated routines&#x27; own binding of `opacity_point` (getopac&#x27;s kernel on getopac.data_in()&#x27;s tuple), with
+the same methods as the opacity family&#x27;s default, so that the entry points need not know which is installed.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>staticmethod</code></p></details>
+
+
+</section>
+<section class='def' id='def-PyrecOpacity.__init__'><h3><span class='kind'>method</span>PyrecOpacity.__init__</h3>
+<p class='muted'><a href='#L108-L110'>lines 108–110</a></p>
+
+<details><summary>External calls (1)</summary><p><code>numpy.zeros</code> ×2</p></details>
+
+
+</section>
+<section class='def' id='def-PyrecOpacity.kernel_args'><h3><span class='kind'>method</span>PyrecOpacity.kernel_args</h3>
+<p class='muted'><a href='#L112-L113'>lines 112–113</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/getopac.f.html'>getopac.data_in</a> <span class='muted'>(getopac.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-PyrecOpacity.kernel_args_out'><h3><span class='kind'>method</span>PyrecOpacity.kernel_args_out</h3>
+<p class='muted'><a href='#L115-L116'>lines 115–116</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/getopac.f.html'>getopac.data_out</a> <span class='muted'>(getopac.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-PyrecEOS'><h3><span class='kind'>class</span>PyrecEOS</h3>
+<p class='muted'><a href='#L119-L132'>lines 119–132</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The translated routines&#x27; own binding of `eos_point` (eqstat2&#x27;s kernel on eqstat.eos_args()), with the same
+methods as the EOS family&#x27;s default.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>staticmethod</code></p></details>
+
+
+</section>
+<section class='def' id='def-PyrecEOS.kernel_args'><h3><span class='kind'>method</span>PyrecEOS.kernel_args</h3>
+<p class='muted'><a href='#L125-L126'>lines 125–126</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/eqstat.f.html'>eqstat.eos_args</a> <span class='muted'>(eqstat.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-PyrecEOS.serves'><h3><span class='kind'>method</span>PyrecEOS.serves</h3>
+<p class='muted'><a href='#L128-L129'>lines 128–129</a></p>
+
+
+
+</section>
+<section class='def' id='def-PyrecEOS.plain'><h3><span class='kind'>method</span>PyrecEOS.plain</h3>
+<p class='muted'><a href='#L131-L132'>lines 131–132</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/eqstat.f.html#def-EQSTAT'>eqstat.eqstat</a> <span class='muted'>(eqstat.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-PyrecConvection'><h3><span class='kind'>class</span>PyrecConvection</h3>
+<p class='muted'><a href='#L135-L146'>lines 135–146</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The translated routines&#x27; own binding of `convection_point` (tpgrad&#x27;s kernel on tpgrad.data_in()&#x27;s tuple) and
+tpgrad itself as `plain`.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>staticmethod</code> ×2</p></details>
+
+
+</section>
+<section class='def' id='def-PyrecConvection.kernel_args'><h3><span class='kind'>method</span>PyrecConvection.kernel_args</h3>
+<p class='muted'><a href='#L142-L143'>lines 142–143</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/tpgrad.f.html'>tpgrad.data_in</a> <span class='muted'>(tpgrad.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-PyrecConvection.serves'><h3><span class='kind'>method</span>PyrecConvection.serves</h3>
+<p class='muted'><a href='#L145-L146'>lines 145–146</a></p>
+
+
+
+</section>
+<section class='def' id='def-PyrecAtmosphere'><h3><span class='kind'>class</span>PyrecAtmosphere</h3>
+<p class='muted'><a href='#L149-L162'>lines 149–162</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The translated routines&#x27; own binding of `atmosphere_point` and `envelope_point` (qatm&#x27;s and qenv&#x27;s kernels)
+and qatm, qenv themselves as the plain integrands.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-PyrecAtmosphere.__init__'><h3><span class='kind'>method</span>PyrecAtmosphere.__init__</h3>
+<p class='muted'><a href='#L153-L158'>lines 153–158</a></p>
+
+
+
+</section>
+<section class='def' id='def-PyrecAtmosphere.kernel_args'><h3><span class='kind'>method</span>PyrecAtmosphere.kernel_args</h3>
+<p class='muted'><a href='#L160-L162'>lines 160–162</a></p>
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/qatm.f.html'>qatm.cons_in</a> <span class='muted'>(qatm.f)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-_families_on'><h3><span class='kind'>function</span>_families_on</h3>
+<p class='muted'><a href='#L169-L171'>lines 169–171</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Whether the families run (PYREC_FAMILIES is not &quot;0&quot;).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_default'>_default</a>, <a href='#def-driver'>driver</a>, <a href='#def-profiles'>profiles</a>, <a href='#def-stage'>stage</a>, <a href='#def-stitch'>stitch</a></p>
+<details><summary>External calls (1)</summary><p><code>os.environ.get</code></p></details>
+
+
+</section>
+<section class='def' id='def-_default'><h3><span class='kind'>function</span>_default</h3>
+<p class='muted'><a href='#L174-L192'>lines 174–192</a></p>
+
+<p><strong>Called by</strong> <a href='#def-_family'>_family</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_families_on' title='_families_on in pyrec/support/hook.py'>_families_on</a><a class='at' href='#L178' title='the call, line 178'>178</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-install'><h3><span class='kind'>function</span>install</h3>
+<p class='muted'><a href='#L195-L204'>lines 195–204</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Install families by name (FAMILIES, STAGES, and the stage families diffusion, rotation, mass_loss); the
+chains are resolved again at the next chains().</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/support/bridge.py.html#def-PyrecStorage.install'>PyrecStorage.install</a></p>
+<details><summary>External calls (4)</summary><p><code>ValueError</code>, <code>_installed.update</code>, <code>set</code> ×4, <code>sorted</code></p></details>
+
+
+</section>
+<section class='def' id='def-installed'><h3><span class='kind'>function</span>installed</h3>
+<p class='muted'><a href='#L207-L209'>lines 207–209</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The families installed so far, by name.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>dict</code></p></details>
+
+
+</section>
+<section class='def' id='def-_family'><h3><span class='kind'>function</span>_family</h3>
+<p class='muted'><a href='#L212-L216'>lines 212–216</a></p>
+
+<p><strong>Called by</strong> <a href='#def-atmosphere'>atmosphere</a>, <a href='#def-chains'>chains</a>, <a href='#def-convection'>convection</a>, <a href='#def-eos'>eos</a>, <a href='#def-network'>network</a>, <a href='#def-opacity'>opacity</a></p>
+<details><summary>External calls (1)</summary><p><code>_installed.get</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_default' title='_default in pyrec/support/hook.py'>_default</a><a class='at' href='#L215' title='the call, line 215'>215</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-opacity'><h3><span class='kind'>function</span>opacity</h3>
+<p class='muted'><a href='#L219-L221'>lines 219–221</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed opacity family.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/profiles.py.html#def-_chain_ok'>_chain_ok</a>, <a href='#def-profiles'>profiles</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L221' title='the call, line 221'>221</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-eos'><h3><span class='kind'>function</span>eos</h3>
+<p class='muted'><a href='#L224-L226'>lines 224–226</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed EOS family.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/profiles.py.html#def-_chain_ok'>_chain_ok</a>, <a href='#def-chains_serve'>chains_serve</a>, <a href='#def-eos_chain_args'>eos_chain_args</a>, <a href='#def-eqstat'>eqstat</a>, <a href='#def-profiles'>profiles</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L226' title='the call, line 226'>226</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-convection'><h3><span class='kind'>function</span>convection</h3>
+<p class='muted'><a href='#L229-L231'>lines 229–231</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed convection family.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/profiles.py.html#def-_chain_ok'>_chain_ok</a>, <a href='#def-chains_serve'>chains_serve</a>, <a href='#def-convection_args'>convection_args</a>, <a href='#def-profiles'>profiles</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L231' title='the call, line 231'>231</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-atmosphere'><h3><span class='kind'>function</span>atmosphere</h3>
+<p class='muted'><a href='#L234-L236'>lines 234–236</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed atmosphere family.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/atmosphere.py.html#def-Atmosphere._derivatives'>Atmosphere._derivatives</a>, <a href='../../pyrec-map/output.py.html#def-stitch'>stitch</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L236' title='the call, line 236'>236</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-network'><h3><span class='kind'>function</span>network</h3>
+<p class='muted'><a href='#L239-L241'>lines 239–241</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed network family.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-stage'>stage</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L241' title='the call, line 241'>241</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-stage'><h3><span class='kind'>function</span>stage</h3>
+<p class='muted'><a href='#L244-L266'>lines 244–266</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed stage family `name`.
+
+The numerics families (rezoner, solver, timestep): None for the translated code (PYREC_FAMILIES=0, or installed
+as None); by default YREC&#x27;s defaults; PYREC_STAGES (comma separated) limits the routed stages. The physics stage
+families (network, diffusion, rotation, mass_loss): always a family, the default at the first call.</pre></details>
+
+
+<details><summary>External calls (4)</summary><p><code>_installed.get</code>, <code>getattr</code> ×2, <code>importlib.import_module</code>, <code>os.environ.get</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-network' title='network in pyrec/support/hook.py'>network</a><a class='at' href='#L251' title='the call, line 251'>251</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_families_on' title='_families_on in pyrec/support/hook.py'>_families_on</a><a class='at' href='#L262' title='the call, line 262'>262</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-chains_serve'><h3><span class='kind'>function</span>chains_serve</h3>
+<p class='muted'><a href='#L269-L275'>lines 269–275</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Whether the chains&#x27; kernels serve the run&#x27;s settings, as the installed EOS&#x27;s and convection&#x27;s `serves` say (the
+defaults&#x27;: no numerical EOS derivatives, LNUMDERIV; the spots, SPOTF, are in the kernel). The chains&#x27; fast-path
+tests (qenv&#x27;s and coefft&#x27;s kernel_ok) ask this, once a call. The EOS&#x27;s `serves` takes a point; the run-level test
+passes NaN for it (the defaults read no argument), so a family whose answer depends on the point is not yet asked
+point by point.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/profiles.py.html#def-_chain_ok'>_chain_ok</a></p>
+<details><summary>External calls (1)</summary><p><code>bool</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-convection' title='convection in pyrec/support/hook.py'>convection</a><a class='at' href='#L275' title='the call, line 275'>275</a></span><span class='arrow'>→</span><span class='call'><a href='#def-eos' title='eos in pyrec/support/hook.py'>eos</a><a class='at' href='#L275' title='the call, line 275'>275</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-convection_args'><h3><span class='kind'>function</span>convection_args</h3>
+<p class='muted'><a href='#L278-L285'>lines 278–285</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The installed convection family&#x27;s data for a chain whose caller passes log Teff `teffl` (coefft&#x27;s loop, the
+envelope&#x27;s chain): kernel_args(), with its `teffl` field set where the data has one (the default&#x27;s: the spots&#x27;
+correction reads it).</pre></details>
+
+
+<details><summary>External calls (3)</summary><p><code>d._replace</code>, <code>float</code>, <code>getattr</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-convection' title='convection in pyrec/support/hook.py'>convection</a><a class='at' href='#L282' title='the call, line 282'>282</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-saha_guess'><h3><span class='kind'>function</span>saha_guess</h3>
+<p class='muted'><a href='#L288-L292'>lines 288–292</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>eqsaha&#x27;s starting guess [E, SAHEX1, SAHEX2], carried from one EOS call to the next: State.saha_guess. The
+run&#x27;s array is the translated eqsaha.sv, the array its plain code and eqstat2&#x27;s fixed-array tuple read; a Model&#x27;s
+State shares it (pyrec.support.bridge), and a copy or restore writes into it in place.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-eos_chain_args'>eos_chain_args</a></p>
+
+
+</section>
+<section class='def' id='def-eos_chain_args'><h3><span class='kind'>function</span>eos_chain_args</h3>
+<p class='muted'><a href='#L295-L299'>lines 295–299</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The envelope chain&#x27;s EOS context (bsstep.Chain.open, eqstat._eqstat_k): eqstat.eos_args() (the chain&#x27;s own
+reads: the Debye-Hueckel X, Y, Z, esac06&#x27;s flags), the EOS family&#x27;s data, the starting guess, and the work array
+for the point&#x27;s composition (HCOMP&#x27;s layout, shape (16,); the envelope knows X and Z only).</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/eqstat.f.html'>eqstat.eos_args</a> <span class='muted'>(eqstat.f)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>numpy.zeros</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-eos' title='eos in pyrec/support/hook.py'>eos</a><a class='at' href='#L299' title='the call, line 299'>299</a></span><span class='arrow'>→</span><span class='call'><a href='#def-saha_guess' title='saha_guess in pyrec/support/hook.py'>saha_guess</a><a class='at' href='#L299' title='the call, line 299'>299</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-eqstat'><h3><span class='kind'>function</span>eqstat</h3>
+<p class='muted'><a href='#L302-L305'>lines 302–305</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>An EOS call outside the chains (physic, envint, starin, ...): the installed family&#x27;s plain code, with
+pyrec._translated.eos.eqstat.eqstat&#x27;s 29 arguments and 22 returns.</pre></details>
+
+
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-eos' title='eos in pyrec/support/hook.py'>eos</a><a class='at' href='#L305' title='the call, line 305'>305</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-profiles'><h3><span class='kind'>function</span>profiles</h3>
+<p class='muted'><a href='#L308-L322'>lines 308–322</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The physics at every shell, where STARIN, HPOINT, and GETW called physic: pyrec.physics.profiles.profiles on a
+State-like view of these arrays and the translated modules, with the installed EOS, opacity, and convection
+families; with PYREC_FAMILIES=0, the translated physic. Arguments as physic&#x27;s.</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/physic.f.html#def-PHYSIC'>physic.physic</a> <span class='muted'>(physic.f)</span></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>types.SimpleNamespace</code></p></details>
+<details open><summary>Flowchart of its calls, in order (6)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_families_on' title='_families_on in pyrec/support/hook.py'>_families_on</a><a class='at' href='#L312' title='the call, line 312'>312</a></span><span class='arrow'>→</span><span class='call'><a href='#def-view' title='view in pyrec/support/hook.py'>view</a><a class='at' href='#L318' title='the call, line 318'>318</a></span><span class='arrow'>→</span><span class='call'><a href='../../pyrec-map/physics/profiles.py.html#def-profiles' title='profiles in pyrec/physics/profiles.py'>profiles</a><a class='at' href='#L322' title='the call, line 322'>322</a></span><span class='arrow'>→</span><span class='call'><a href='#def-convection' title='convection in pyrec/support/hook.py'>convection</a><a class='at' href='#L322' title='the call, line 322'>322</a></span><span class='arrow'>→</span><span class='call'><a href='#def-eos' title='eos in pyrec/support/hook.py'>eos</a><a class='at' href='#L322' title='the call, line 322'>322</a></span><span class='arrow'>→</span><span class='call'><a href='#def-opacity' title='opacity in pyrec/support/hook.py'>opacity</a><a class='at' href='#L322' title='the call, line 322'>322</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-stitch'><h3><span class='kind'>function</span>stitch</h3>
+<p class='muted'><a href='#L325-L332'>lines 325–332</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The .store profile&#x27;s writer (stitch split into the atmosphere family&#x27;s integration and the output module):
+pyrec.output.stitch with families, else the translated stitch.</pre></details>
+
+
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_families_on' title='_families_on in pyrec/support/hook.py'>_families_on</a><a class='at' href='#L328' title='the call, line 328'>328</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-view'><h3><span class='kind'>function</span>view</h3>
+<p class='muted'><a href='#L335-L339'>lines 335–339</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>A State-like view (pyrec.state.State&#x27;s field names) of the translated code&#x27;s arrays and scalars, so that a call
+site in the translated code can call a family&#x27;s stage method on it; arrays are shared, scalars are read back by the
+caller.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-profiles'>profiles</a></p>
+<details><summary>External calls (1)</summary><p><code>types.SimpleNamespace</code></p></details>
+
+
+</section>
+<section class='def' id='def-state_view'><h3><span class='kind'>function</span>state_view</h3>
+<p class='muted'><a href='#L347-L350'>lines 347–350</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>A State for main.MainLocals s and the translated modules (pyrec.support.bridge.view).</pre></details>
+
+
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/bridge.py.html#def-view' title='view in pyrec/support/bridge.py'>view</a><a class='at' href='#L350' title='the call, line 350'>350</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-state_back'><h3><span class='kind'>function</span>state_back</h3>
+<p class='muted'><a href='#L353-L356'>lines 353–356</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The State st written into main.MainLocals s and the translated modules (pyrec.support.bridge.back).</pre></details>
+
+
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/bridge.py.html#def-back' title='back in pyrec/support/bridge.py'>back</a><a class='at' href='#L356' title='the call, line 356'>356</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-stop_outcome'><h3><span class='kind'>function</span>stop_outcome</h3>
+<p class='muted'><a href='#L362-L371'>lines 362–371</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>YREC&#x27;s stops (pyrec.model.yrec_stops) on the State st, in turn until one is met: &#x27;next&#x27;, or the met
+stop&#x27;s outcome (&#x27;end_kind&#x27;, &#x27;rescale&#x27;).</pre></details>
+
+
+<details><summary>External calls (3)</summary><p><code>next</code>, <code>types.SimpleNamespace</code>, <code>x</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/model.py.html#def-yrec_stops' title='yrec_stops in pyrec/model.py'>yrec_stops</a><a class='at' href='#L368' title='the call, line 368'>368</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-driver'><h3><span class='kind'>function</span>driver</h3>
+<p class='muted'><a href='#L377-L386'>lines 377–386</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The YRECDriver (a Model with YREC&#x27;s families, which it installs here), created at the first call; None for
+the translated model loop, main.step() (PYREC_FAMILIES=0, PYREC_MODEL=0, or PYREC_STAGES set, which routes single
+stages through step()).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/runner.py.html#def-_run_here'>_run_here</a></p>
+<details><summary>External calls (1)</summary><p><code>os.environ.get</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_families_on' title='_families_on in pyrec/support/hook.py'>_families_on</a><a class='at' href='#L382' title='the call, line 382'>382</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_pyrec_own'><h3><span class='kind'>function</span>_pyrec_own</h3>
+<p class='muted'><a href='#L389-L390'>lines 389–390</a></p>
+
+<p><strong>Called by</strong> <a href='#def-chains'>chains</a></p>
+<details><summary>External calls (1)</summary><p><code>isinstance</code></p></details>
+
+
+</section>
+<section class='def' id='def-chains'><h3><span class='kind'>function</span>chains</h3>
+<p class='muted'><a href='#L393-L411'>lines 393–411</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The chain functions (CHAINS&#x27; names) that call the installed families&#x27; kernels; the translated code&#x27;s own kernels
+when the chain families are the translated routines&#x27; own bindings (PYREC_FAMILIES=0; the network is then bound to
+engeb&#x27;s own kernels).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/atmosphere.py.html#def-Atmosphere._derivatives'>Atmosphere._derivatives</a></p>
+<details><summary>External calls (8)</summary><p><code>KERNELS.items</code>, <code>all</code>, <code>fams.items</code>, <code>getattr</code> ×2, <code>importlib.import_module</code>, <code>ns.update</code>, <code>os.environ.get</code>, <code>types.SimpleNamespace</code></p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_family' title='_family in pyrec/support/hook.py'>_family</a><a class='at' href='#L399' title='the call, line 399'>399</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_pyrec_own' title='_pyrec_own in pyrec/support/hook.py'>_pyrec_own</a><a class='at' href='#L400' title='the call, line 400'>400</a></span><span class='arrow'>→</span><span class='call'><a href='../../pyrec-map/support/gen.py.html#def-make_chains' title='make_chains in pyrec/support/gen.py'>make_chains</a><a class='at' href='#L410' title='the call, line 410'>410</a></span></div></div></details>
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;The hook through which the translated code&#x27;s compiled chains and its model loop (main.step()) call the installed</span></span>
+<span class="line" id="L2"><span class="ln">2</span><span class='hs'>families. Not a Fortran file.</span></span>
+<span class="line" id="L3"><span class="ln">3</span></span>
+<span class="line" id="L4"><span class="ln">4</span><span class='hs'>The chains name each family&#x27;s kernel as a module global, bound in the chain modules to the translated code&#x27;s own</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>kernel:</span></span>
+<span class="line" id="L6"><span class="ln">6</span></span>
+<span class="line" id="L7"><span class="ln">7</span><span class='hs'>- `opacity_point(dl, tl, x, z, fxion, data)` (getopac._getopac_point): coefft&#x27;s loop; qenv&#x27;s and qatm&#x27;s kernels.</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>- `eos_point(tl, pl, dl, x, z, comp, fxion, qdt, qdp, qcp, dela, lderiv, latmo, ksaha, xxdh, yydh, zzdh, idtscv, idp,</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>  k3, l2, saha_guess, data)` (eqstat2._eos_point): coefft&#x27;s loop directly, the envelope&#x27;s chain through</span></span>
+<span class="line" id="L10"><span class="ln">10</span><span class='hs'>  eqstat._eqstat_k. eqsaha&#x27;s starting guess (saha_guess) is State&#x27;s; the run&#x27;s array is the one the translated plain</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>  eqsaha shares (saha_guess()), which the Model&#x27;s State shares (pyrec.support.bridge).</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>- `convection_point(tl, ..., lderiv, fpl, ftl, cmixl, iovim, data)` (tpgrad._tpgrad_point): coefft&#x27;s loop; qenv&#x27;s</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>  kernel.</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>- `atmosphere_point(...)`, `envelope_point(...)` (qatm._qatm_k, qenv._qenv_k: the integrands): mmid._deriv_k.</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>- `network_point(dl, tl, hcomp, iu, hrs, data)`, `network_serves(tl, data)` (engeb._engeb_point, _engeb_serves):</span></span>
+<span class="line" id="L16"><span class="ln">16</span><span class='hs'>  coefft&#x27;s loop.</span></span>
+<span class="line" id="L17"><span class="ln">17</span></span>
+<span class="line" id="L18"><span class="ln">18</span><span class='hs'>When families are installed (YREC&#x27;s defaults unless PYREC_FAMILIES is &quot;0&quot;), chains() returns the chain functions</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>generated by pyrec.support.gen: copies of the chain modules&#x27; kernels in which those globals are the families&#x27; static</span></span>
+<span class="line" id="L20"><span class="ln">20</span><span class='hs'>methods. A family kernel that is itself one of the chains&#x27; kernels (the default atmosphere&#x27;s integrands) is bound to</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hs'>its generated copy. With PYREC_FAMILIES=0, chains() returns the translated code&#x27;s own kernels.</span></span>
+<span class="line" id="L22"><span class="ln">22</span></span>
+<span class="line" id="L23"><span class="ln">23</span><span class='hs'>The stage families (rezoner, solver, timestep: the numerics families; network, diffusion, rotation, mass_loss: the</span></span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hs'>physics stage families) are called by main.step() through stage(); the Model (pyrec.model) installs its Physics&#x27; and</span></span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hs'>Numerics&#x27; families here (install).</span></span>
+<span class="line" id="L26"><span class="ln">26</span></span>
+<span class="line" id="L27"><span class="ln">27</span><span class='hs'>The switches, read from the environment:</span></span>
+<span class="line" id="L28"><span class="ln">28</span></span>
+<span class="line" id="L29"><span class="ln">29</span><span class='hs'>- `PYREC_FAMILIES=0`: the run uses the translated routines&#x27; own bindings for the equation of state, opacity,</span></span>
+<span class="line" id="L30"><span class="ln">30</span><span class='hs'>  atmosphere, and convection, and the translated model loop (`main.step()`) instead of the Model; the network,</span></span>
+<span class="line" id="L31"><span class="ln">31</span><span class='hs'>  diffusion, rotation, and mass loss run their defaults either way.</span></span>
+<span class="line" id="L32"><span class="ln">32</span><span class='hs'>- `PYREC_MODEL=0`, `PYREC_STAGES` (a comma-separated list of stages): a fallback that runs the families from the</span></span>
+<span class="line" id="L33"><span class="ln">33</span><span class='hs'>  translated model loop, `main.step()`, instead of the Model, for all stages or the listed ones.</span></span>
+<span class="line" id="L34"><span class="ln">34</span></span>
+<span class="line" id="L35"><span class="ln">35</span><span class='hs'>Functions</span></span>
+<span class="line" id="L36"><span class="ln">36</span><span class='hs'>---------</span></span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hs'>install : Install families by name, dropping the chains resolved so far.</span></span>
+<span class="line" id="L38"><span class="ln">38</span><span class='hs'>installed : The families installed so far.</span></span>
+<span class="line" id="L39"><span class="ln">39</span><span class='hs'>opacity, eos, convection, atmosphere, network : The installed family (the default installed at the first call).</span></span>
+<span class="line" id="L40"><span class="ln">40</span><span class='hs'>stage : The installed stage family.</span></span>
+<span class="line" id="L41"><span class="ln">41</span><span class='hs'>chains_serve : Whether the chains&#x27; kernels serve the run&#x27;s settings (the families&#x27; `serves`).</span></span>
+<span class="line" id="L42"><span class="ln">42</span><span class='hs'>convection_args : The convection family&#x27;s data for a chain, with the caller&#x27;s log Teff.</span></span>
+<span class="line" id="L43"><span class="ln">43</span><span class='hs'>saha_guess, eos_chain_args, eqstat : The EOS&#x27;s carried guess, the envelope chain&#x27;s EOS context, the plain EOS call.</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hs'>profiles : The physics at every shell, where YREC calls physic.</span></span>
+<span class="line" id="L45"><span class="ln">45</span><span class='hs'>stitch : The .store profile&#x27;s writer.</span></span>
+<span class="line" id="L46"><span class="ln">46</span><span class='hs'>view, state_view, state_back, stop_outcome : States for the stage families; YREC&#x27;s stops.</span></span>
+<span class="line" id="L47"><span class="ln">47</span><span class='hs'>chains : The chain functions for the installed families, by name.</span></span>
+<span class="line" id="L48"><span class="ln">48</span><span class='hs'>driver : The YRECDriver that runs each kind card with a Model, or None for the translated model loop.</span></span>
+<span class="line" id="L49"><span class="ln">49</span></span>
+<span class="line" id="L50"><span class="ln">50</span><span class='hs'>Classes</span></span>
+<span class="line" id="L51"><span class="ln">51</span><span class='hs'>-------</span></span>
+<span class="line" id="L52"><span class="ln">52</span><span class='hs'>PyrecOpacity, PyrecEOS, PyrecConvection, PyrecAtmosphere : The translated routines&#x27; own bindings, as family-like</span></span>
+<span class="line" id="L53"><span class="ln">53</span><span class='hs'>    objects.</span></span>
+<span class="line" id="L54"><span class="ln">54</span></span>
+<span class="line" id="L55"><span class="ln">55</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L56"><span class="ln">56</span></span>
+<span class="line" id="L57"><span class="ln">57</span><span class='hk'>import</span> math</span>
+<span class="line" id="L58"><span class="ln">58</span><span class='hk'>import</span> os</span>
+<span class="line" id="L59"><span class="ln">59</span><span class='hk'>from</span> types <span class='hk'>import</span> SimpleNamespace</span>
+<span class="line" id="L60"><span class="ln">60</span></span>
+<span class="line" id="L61"><span class="ln">61</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
+<span class="line" id="L62"><span class="ln">62</span></span>
+<span class="line" id="L63"><span class="ln">63</span><span class='hk'>from</span> pyrec._translated.eos <span class='hk'>import</span> eqsaha <span class='hk'>as</span> _eqsaha</span>
+<span class="line" id="L64"><span class="ln">64</span><span class='hk'>from</span> pyrec._translated.eos <span class='hk'>import</span> eqstat <span class='hk'>as</span> _eqstat</span>
+<span class="line" id="L65"><span class="ln">65</span><span class='hk'>from</span> pyrec._translated.eos <span class='hk'>import</span> eqstat2 <span class='hk'>as</span> _eqstat2</span>
+<span class="line" id="L66"><span class="ln">66</span><span class='hk'>from</span> pyrec._translated.opacity <span class='hk'>import</span> getopac <span class='hk'>as</span> _getopac</span>
+<span class="line" id="L67"><span class="ln">67</span><span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> nmlpar_mod</span>
+<span class="line" id="L68"><span class="ln">68</span><span class='hk'>from</span> pyrec._translated.convection <span class='hk'>import</span> tpgrad <span class='hk'>as</span> _tpgrad</span>
+<span class="line" id="L69"><span class="ln">69</span></span>
+<span class="line" id="L70"><span class="ln">70</span><span class='hc'># The chain modules, callees first, and their kernels on a path to a family&#x27;s call (the detailed tree:</span></span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hc'># scripts/compiled_tree.py).</span></span>
+<span class="line" id="L72"><span class="ln">72</span>CHAINS = (</span>
+<span class="line" id="L73"><span class="ln">73</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.eos.eqstat</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_eqstat_k</span><span class='hs'>&quot;</span>,)),</span>
+<span class="line" id="L74"><span class="ln">74</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.atmosphere.qenv</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_getopac_c</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>_qenv_k</span><span class='hs'>&quot;</span>)),</span>
+<span class="line" id="L75"><span class="ln">75</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.atmosphere.qatm</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_qatm_k</span><span class='hs'>&quot;</span>,)),</span>
+<span class="line" id="L76"><span class="ln">76</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.atmosphere.mmid</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_deriv_k</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>_mmid_k</span><span class='hs'>&quot;</span>)),</span>
+<span class="line" id="L77"><span class="ln">77</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.atmosphere.bsstep</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_bsstep_k</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>_step_k</span><span class='hs'>&quot;</span>)),</span>
+<span class="line" id="L78"><span class="ln">78</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.atmosphere.envint</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_atm_loop_k</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>_env_loop_k</span><span class='hs'>&quot;</span>)),</span>
+<span class="line" id="L79"><span class="ln">79</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.solver.coefft</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_coefft_nb</span><span class='hs'>&quot;</span>,)),</span>
+<span class="line" id="L80"><span class="ln">80</span>    <span class='hc'># pyrec.physics.profiles&#x27; step 1</span></span>
+<span class="line" id="L81"><span class="ln">81</span>    (<span class='hs'>&quot;</span><span class='hs'>pyrec._translated.solver.physic</span><span class='hs'>&quot;</span>, (<span class='hs'>&quot;</span><span class='hs'>_physic_nb</span><span class='hs'>&quot;</span>,)),</span>
+<span class="line" id="L82"><span class="ln">82</span>)</span>
+<span class="line" id="L83"><span class="ln">83</span><span class='hc'># The chains&#x27; global names bound to a family&#x27;s kernel: name -&gt; (family, the family&#x27;s static method).</span></span>
+<span class="line" id="L84"><span class="ln">84</span>KERNELS = {</span>
+<span class="line" id="L85"><span class="ln">85</span>    <span class='hs'>&quot;</span><span class='hs'>opacity_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>opacity</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L86"><span class="ln">86</span>    <span class='hs'>&quot;</span><span class='hs'>eos_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>eos</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L87"><span class="ln">87</span>    <span class='hs'>&quot;</span><span class='hs'>convection_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>convection</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L88"><span class="ln">88</span>    <span class='hs'>&quot;</span><span class='hs'>atmosphere_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>atmosphere_point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L89"><span class="ln">89</span>    <span class='hs'>&quot;</span><span class='hs'>envelope_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>envelope_point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L90"><span class="ln">90</span>    <span class='hs'>&quot;</span><span class='hs'>network_point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L91"><span class="ln">91</span>    <span class='hs'>&quot;</span><span class='hs'>network_serves</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>serves</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L92"><span class="ln">92</span>}</span>
+<span class="line" id="L93"><span class="ln">93</span>FAMILIES = (<span class='hs'>&quot;</span><span class='hs'>opacity</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>eos</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>convection</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L94"><span class="ln">94</span><span class='hc'># The numerics families main.step() calls on a State (None installed: the translated code there).</span></span>
+<span class="line" id="L95"><span class="ln">95</span>STAGES = (<span class='hs'>&quot;</span><span class='hs'>rezoner</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>solver</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>timestep</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L96"><span class="ln">96</span><span class='hc'># The physics stage families&#x27; defaults (they wrap the translated routines unchanged), whatever PYREC_FAMILIES says.</span></span>
+<span class="line" id="L97"><span class="ln">97</span>_STAGE_DEFAULTS = {<span class='hs'>&quot;</span><span class='hs'>diffusion</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>pyrec.physics.diffusion</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>Diffusion</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L98"><span class="ln">98</span>                   <span class='hs'>&quot;</span><span class='hs'>rotation</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>pyrec.physics.rotation</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>Rotation</span><span class='hs'>&quot;</span>),</span>
+<span class="line" id="L99"><span class="ln">99</span>                   <span class='hs'>&quot;</span><span class='hs'>mass_loss</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>pyrec.physics.mass_loss</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>MassLoss</span><span class='hs'>&quot;</span>)}</span>
+<span class="line" id="L100"><span class="ln">100</span></span>
+<span class="line" id="L101"><span class="ln">101</span></span>
+<span class="line" id="L102"><span class="ln">102</span><span class='hk'>class</span> PyrecOpacity:</span>
+<span class="line" id="L103"><span class="ln">103</span>    <span class='hs'>&quot;&quot;&quot;The translated routines&#x27; own binding of `opacity_point` (getopac&#x27;s kernel on getopac.data_in()&#x27;s tuple), with</span></span>
+<span class="line" id="L104"><span class="ln">104</span><span class='hs'>    the same methods as the opacity family&#x27;s default, so that the entry points need not know which is installed.&quot;&quot;&quot;</span></span>
+<span class="line" id="L105"><span class="ln">105</span></span>
+<span class="line" id="L106"><span class="ln">106</span>    point = <span class='hb'>staticmethod</span>(_getopac._getopac_point)</span>
+<span class="line" id="L107"><span class="ln">107</span></span>
+<span class="line" id="L108"><span class="ln">108</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>):</span>
+<span class="line" id="L109"><span class="ln">109</span>        <span class='hb'>self</span>._ga = np.zeros(<span class='hn'>2</span>, dtype=np.int64)       <span class='hc'># alot06_mod&#x27;s IT, ID</span></span>
+<span class="line" id="L110"><span class="ln">110</span>        <span class='hb'>self</span>._guess = np.zeros(<span class='hn'>3</span>, dtype=np.int64)    <span class='hc'># condopacp&#x27;s IZ, IT, IR</span></span>
+<span class="line" id="L111"><span class="ln">111</span></span>
+<span class="line" id="L112"><span class="ln">112</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L113"><span class="ln">113</span>        <span class='hk'>return</span> _getopac.data_in(<span class='hb'>self</span>._ga, <span class='hb'>self</span>._guess)</span>
+<span class="line" id="L114"><span class="ln">114</span></span>
+<span class="line" id="L115"><span class="ln">115</span>    <span class='hk'>def</span> kernel_args_out(<span class='hb'>self</span>, data: <span class='hb'>tuple</span>) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L116"><span class="ln">116</span>        _getopac.data_out(data)</span>
+<span class="line" id="L117"><span class="ln">117</span></span>
+<span class="line" id="L118"><span class="ln">118</span></span>
+<span class="line" id="L119"><span class="ln">119</span><span class='hk'>class</span> PyrecEOS:</span>
+<span class="line" id="L120"><span class="ln">120</span>    <span class='hs'>&quot;&quot;&quot;The translated routines&#x27; own binding of `eos_point` (eqstat2&#x27;s kernel on eqstat.eos_args()), with the same</span></span>
+<span class="line" id="L121"><span class="ln">121</span><span class='hs'>    methods as the EOS family&#x27;s default.&quot;&quot;&quot;</span></span>
+<span class="line" id="L122"><span class="ln">122</span></span>
+<span class="line" id="L123"><span class="ln">123</span>    point = <span class='hb'>staticmethod</span>(_eqstat2._eos_point)</span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L126"><span class="ln">126</span>        <span class='hk'>return</span> _eqstat.eos_args()</span>
+<span class="line" id="L127"><span class="ln">127</span></span>
+<span class="line" id="L128"><span class="ln">128</span>    <span class='hk'>def</span> serves(<span class='hb'>self</span>, log_temperature: <span class='hb'>float</span>, x: <span class='hb'>float</span>, z: <span class='hb'>float</span>) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L129"><span class="ln">129</span>        <span class='hk'>return</span> <span class='hk'>not</span> nmlpar_mod.lnumderiv</span>
+<span class="line" id="L130"><span class="ln">130</span></span>
+<span class="line" id="L131"><span class="ln">131</span>    <span class='hk'>def</span> plain(<span class='hb'>self</span>, *args):</span>
+<span class="line" id="L132"><span class="ln">132</span>        <span class='hk'>return</span> _eqstat.eqstat(*args)</span>
+<span class="line" id="L133"><span class="ln">133</span></span>
+<span class="line" id="L134"><span class="ln">134</span></span>
+<span class="line" id="L135"><span class="ln">135</span><span class='hk'>class</span> PyrecConvection:</span>
+<span class="line" id="L136"><span class="ln">136</span>    <span class='hs'>&quot;&quot;&quot;The translated routines&#x27; own binding of `convection_point` (tpgrad&#x27;s kernel on tpgrad.data_in()&#x27;s tuple) and</span></span>
+<span class="line" id="L137"><span class="ln">137</span><span class='hs'>    tpgrad itself as `plain`.&quot;&quot;&quot;</span></span>
+<span class="line" id="L138"><span class="ln">138</span></span>
+<span class="line" id="L139"><span class="ln">139</span>    point = <span class='hb'>staticmethod</span>(_tpgrad._tpgrad_point)</span>
+<span class="line" id="L140"><span class="ln">140</span>    plain = <span class='hb'>staticmethod</span>(_tpgrad.tpgrad)</span>
+<span class="line" id="L141"><span class="ln">141</span></span>
+<span class="line" id="L142"><span class="ln">142</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L143"><span class="ln">143</span>        <span class='hk'>return</span> _tpgrad.data_in()</span>
+<span class="line" id="L144"><span class="ln">144</span></span>
+<span class="line" id="L145"><span class="ln">145</span>    <span class='hk'>def</span> serves(<span class='hb'>self</span>) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L146"><span class="ln">146</span>        <span class='hk'>return</span> <span class='hk'>True</span>                    <span class='hc'># the spots (SPOTF) are in the kernel</span></span>
+<span class="line" id="L147"><span class="ln">147</span></span>
+<span class="line" id="L148"><span class="ln">148</span></span>
+<span class="line" id="L149"><span class="ln">149</span><span class='hk'>class</span> PyrecAtmosphere:</span>
+<span class="line" id="L150"><span class="ln">150</span>    <span class='hs'>&quot;&quot;&quot;The translated routines&#x27; own binding of `atmosphere_point` and `envelope_point` (qatm&#x27;s and qenv&#x27;s kernels)</span></span>
+<span class="line" id="L151"><span class="ln">151</span><span class='hs'>    and qatm, qenv themselves as the plain integrands.&quot;&quot;&quot;</span></span>
+<span class="line" id="L152"><span class="ln">152</span></span>
+<span class="line" id="L153"><span class="ln">153</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>):</span>
+<span class="line" id="L154"><span class="ln">154</span>        <span class='hk'>from</span> pyrec._translated.atmosphere <span class='hk'>import</span> qatm, qenv</span>
+<span class="line" id="L155"><span class="ln">155</span>        <span class='hb'>self</span>.atmosphere_point = qatm._qatm_k</span>
+<span class="line" id="L156"><span class="ln">156</span>        <span class='hb'>self</span>.envelope_point = qenv._qenv_k</span>
+<span class="line" id="L157"><span class="ln">157</span>        <span class='hb'>self</span>.atmosphere_plain = qatm.qatm</span>
+<span class="line" id="L158"><span class="ln">158</span>        <span class='hb'>self</span>.envelope_plain = qenv.qenv</span>
+<span class="line" id="L159"><span class="ln">159</span></span>
+<span class="line" id="L160"><span class="ln">160</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L161"><span class="ln">161</span>        <span class='hk'>from</span> pyrec._translated.atmosphere <span class='hk'>import</span> qatm</span>
+<span class="line" id="L162"><span class="ln">162</span>        <span class='hk'>return</span> qatm.cons_in()</span>
+<span class="line" id="L163"><span class="ln">163</span></span>
+<span class="line" id="L164"><span class="ln">164</span></span>
+<span class="line" id="L165"><span class="ln">165</span>_installed = {}</span>
+<span class="line" id="L166"><span class="ln">166</span>_chains = <span class='hk'>None</span></span>
+<span class="line" id="L167"><span class="ln">167</span></span>
+<span class="line" id="L168"><span class="ln">168</span></span>
+<span class="line" id="L169"><span class="ln">169</span><span class='hk'>def</span> _families_on() -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L170"><span class="ln">170</span>    <span class='hs'>&quot;&quot;&quot;Whether the families run (PYREC_FAMILIES is not &quot;0&quot;).&quot;&quot;&quot;</span></span>
+<span class="line" id="L171"><span class="ln">171</span>    <span class='hk'>return</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_FAMILIES</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>1</span><span class='hs'>&quot;</span>) != <span class='hs'>&quot;</span><span class='hs'>0</span><span class='hs'>&quot;</span></span>
+<span class="line" id="L172"><span class="ln">172</span></span>
+<span class="line" id="L173"><span class="ln">173</span></span>
+<span class="line" id="L174"><span class="ln">174</span><span class='hk'>def</span> _default(name: <span class='hb'>str</span>):</span>
+<span class="line" id="L175"><span class="ln">175</span>    <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>:            <span class='hc'># the default whichever binding the chains take</span></span>
+<span class="line" id="L176"><span class="ln">176</span>        <span class='hk'>from</span> pyrec.physics.network <span class='hk'>import</span> Network</span>
+<span class="line" id="L177"><span class="ln">177</span>        <span class='hk'>return</span> <a href="../../pyrec-map/physics/network.py.html#def-Network" title="Network in pyrec/physics/network.py">Network</a>()</span>
+<span class="line" id="L178"><span class="ln">178</span>    <span class='hk'>if</span> <a href="#def-_families_on" title="_families_on in pyrec/support/hook.py">_families_on</a>():</span>
+<span class="line" id="L179"><span class="ln">179</span>        <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>opacity</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L180"><span class="ln">180</span>            <span class='hk'>from</span> pyrec.physics.opacity <span class='hk'>import</span> Opacity</span>
+<span class="line" id="L181"><span class="ln">181</span>            <span class='hk'>return</span> <a href="../../pyrec-map/physics/opacity.py.html#def-Opacity" title="Opacity in pyrec/physics/opacity.py">Opacity</a>()</span>
+<span class="line" id="L182"><span class="ln">182</span>        <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>eos</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L183"><span class="ln">183</span>            <span class='hk'>from</span> pyrec.physics.eos <span class='hk'>import</span> EOS</span>
+<span class="line" id="L184"><span class="ln">184</span>            <span class='hk'>return</span> <a href="../../pyrec-map/physics/eos.py.html#def-EOS" title="EOS in pyrec/physics/eos.py">EOS</a>()</span>
+<span class="line" id="L185"><span class="ln">185</span>        <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>convection</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L186"><span class="ln">186</span>            <span class='hk'>from</span> pyrec.physics.convection <span class='hk'>import</span> Convection</span>
+<span class="line" id="L187"><span class="ln">187</span>            <span class='hk'>return</span> <a href="../../pyrec-map/physics/convection.py.html#def-Convection" title="Convection in pyrec/physics/convection.py">Convection</a>()</span>
+<span class="line" id="L188"><span class="ln">188</span>        <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L189"><span class="ln">189</span>            <span class='hk'>from</span> pyrec.physics.atmosphere <span class='hk'>import</span> Atmosphere</span>
+<span class="line" id="L190"><span class="ln">190</span>            <span class='hk'>return</span> <a href="../../pyrec-map/physics/atmosphere.py.html#def-Atmosphere" title="Atmosphere in pyrec/physics/atmosphere.py">Atmosphere</a>()</span>
+<span class="line" id="L191"><span class="ln">191</span>    <span class='hk'>return</span> {<span class='hs'>&quot;</span><span class='hs'>opacity</span><span class='hs'>&quot;</span>: PyrecOpacity, <span class='hs'>&quot;</span><span class='hs'>eos</span><span class='hs'>&quot;</span>: PyrecEOS, <span class='hs'>&quot;</span><span class='hs'>convection</span><span class='hs'>&quot;</span>: PyrecConvection,</span>
+<span class="line" id="L192"><span class="ln">192</span>            <span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>: PyrecAtmosphere}[name]()</span>
+<span class="line" id="L193"><span class="ln">193</span></span>
+<span class="line" id="L194"><span class="ln">194</span></span>
+<span class="line" id="L195"><span class="ln">195</span><span class='hk'>def</span> install(**families) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L196"><span class="ln">196</span>    <span class='hs'>&quot;&quot;&quot;Install families by name (FAMILIES, STAGES, and the stage families diffusion, rotation, mass_loss); the</span></span>
+<span class="line" id="L197"><span class="ln">197</span><span class='hs'>    chains are resolved again at the next chains().&quot;&quot;&quot;</span></span>
+<span class="line" id="L198"><span class="ln">198</span>    <span class='hk'>global</span> _chains, _stops</span>
+<span class="line" id="L199"><span class="ln">199</span>    unknown = <span class='hb'>set</span>(families) - <span class='hb'>set</span>(FAMILIES) - <span class='hb'>set</span>(STAGES) - <span class='hb'>set</span>(_STAGE_DEFAULTS)</span>
+<span class="line" id="L200"><span class="ln">200</span>    <span class='hk'>if</span> unknown:</span>
+<span class="line" id="L201"><span class="ln">201</span>        <span class='hk'>raise</span> ValueError(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>hook.install: no such family </span><span class='hs'>{</span><span class='hb'>sorted</span>(unknown)<span class='hs'>}</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L202"><span class="ln">202</span>    _installed.update(families)</span>
+<span class="line" id="L203"><span class="ln">203</span>    _chains = <span class='hk'>None</span></span>
+<span class="line" id="L204"><span class="ln">204</span>    _stops = <span class='hk'>None</span></span>
+<span class="line" id="L205"><span class="ln">205</span></span>
+<span class="line" id="L206"><span class="ln">206</span></span>
+<span class="line" id="L207"><span class="ln">207</span><span class='hk'>def</span> installed() -&gt; <span class='hb'>dict</span>:</span>
+<span class="line" id="L208"><span class="ln">208</span>    <span class='hs'>&quot;&quot;&quot;The families installed so far, by name.&quot;&quot;&quot;</span></span>
+<span class="line" id="L209"><span class="ln">209</span>    <span class='hk'>return</span> <span class='hb'>dict</span>(_installed)</span>
+<span class="line" id="L210"><span class="ln">210</span></span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span><span class='hk'>def</span> _family(name: <span class='hb'>str</span>):</span>
+<span class="line" id="L213"><span class="ln">213</span>    fam = _installed.get(name)</span>
+<span class="line" id="L214"><span class="ln">214</span>    <span class='hk'>if</span> fam <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L215"><span class="ln">215</span>        fam = _installed[name] = <a href="#def-_default" title="_default in pyrec/support/hook.py">_default</a>(name)</span>
+<span class="line" id="L216"><span class="ln">216</span>    <span class='hk'>return</span> fam</span>
+<span class="line" id="L217"><span class="ln">217</span></span>
+<span class="line" id="L218"><span class="ln">218</span></span>
+<span class="line" id="L219"><span class="ln">219</span><span class='hk'>def</span> opacity():</span>
+<span class="line" id="L220"><span class="ln">220</span>    <span class='hs'>&quot;&quot;&quot;The installed opacity family.&quot;&quot;&quot;</span></span>
+<span class="line" id="L221"><span class="ln">221</span>    <span class='hk'>return</span> <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(<span class='hs'>&quot;</span><span class='hs'>opacity</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L222"><span class="ln">222</span></span>
+<span class="line" id="L223"><span class="ln">223</span></span>
+<span class="line" id="L224"><span class="ln">224</span><span class='hk'>def</span> eos():</span>
+<span class="line" id="L225"><span class="ln">225</span>    <span class='hs'>&quot;&quot;&quot;The installed EOS family.&quot;&quot;&quot;</span></span>
+<span class="line" id="L226"><span class="ln">226</span>    <span class='hk'>return</span> <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(<span class='hs'>&quot;</span><span class='hs'>eos</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L227"><span class="ln">227</span></span>
+<span class="line" id="L228"><span class="ln">228</span></span>
+<span class="line" id="L229"><span class="ln">229</span><span class='hk'>def</span> convection():</span>
+<span class="line" id="L230"><span class="ln">230</span>    <span class='hs'>&quot;&quot;&quot;The installed convection family.&quot;&quot;&quot;</span></span>
+<span class="line" id="L231"><span class="ln">231</span>    <span class='hk'>return</span> <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(<span class='hs'>&quot;</span><span class='hs'>convection</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L232"><span class="ln">232</span></span>
+<span class="line" id="L233"><span class="ln">233</span></span>
+<span class="line" id="L234"><span class="ln">234</span><span class='hk'>def</span> atmosphere():</span>
+<span class="line" id="L235"><span class="ln">235</span>    <span class='hs'>&quot;&quot;&quot;The installed atmosphere family.&quot;&quot;&quot;</span></span>
+<span class="line" id="L236"><span class="ln">236</span>    <span class='hk'>return</span> <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(<span class='hs'>&quot;</span><span class='hs'>atmosphere</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L237"><span class="ln">237</span></span>
+<span class="line" id="L238"><span class="ln">238</span></span>
+<span class="line" id="L239"><span class="ln">239</span><span class='hk'>def</span> network():</span>
+<span class="line" id="L240"><span class="ln">240</span>    <span class='hs'>&quot;&quot;&quot;The installed network family.&quot;&quot;&quot;</span></span>
+<span class="line" id="L241"><span class="ln">241</span>    <span class='hk'>return</span> <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(<span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L242"><span class="ln">242</span></span>
+<span class="line" id="L243"><span class="ln">243</span></span>
+<span class="line" id="L244"><span class="ln">244</span><span class='hk'>def</span> stage(name: <span class='hb'>str</span>):</span>
+<span class="line" id="L245"><span class="ln">245</span>    <span class='hs'>&quot;&quot;&quot;The installed stage family `name`.</span></span>
+<span class="line" id="L246"><span class="ln">246</span></span>
+<span class="line" id="L247"><span class="ln">247</span><span class='hs'>    The numerics families (rezoner, solver, timestep): None for the translated code (PYREC_FAMILIES=0, or installed</span></span>
+<span class="line" id="L248"><span class="ln">248</span><span class='hs'>    as None); by default YREC&#x27;s defaults; PYREC_STAGES (comma separated) limits the routed stages. The physics stage</span></span>
+<span class="line" id="L249"><span class="ln">249</span><span class='hs'>    families (network, diffusion, rotation, mass_loss): always a family, the default at the first call.&quot;&quot;&quot;</span></span>
+<span class="line" id="L250"><span class="ln">250</span>    <span class='hk'>if</span> name == <span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L251"><span class="ln">251</span>        <span class='hk'>return</span> <a href="#def-network" title="network in pyrec/support/hook.py">network</a>()</span>
+<span class="line" id="L252"><span class="ln">252</span>    <span class='hk'>if</span> name <span class='hk'>in</span> _STAGE_DEFAULTS:</span>
+<span class="line" id="L253"><span class="ln">253</span>        fam = _installed.get(name)</span>
+<span class="line" id="L254"><span class="ln">254</span>        <span class='hk'>if</span> fam <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L255"><span class="ln">255</span>            <span class='hk'>import</span> importlib</span>
+<span class="line" id="L256"><span class="ln">256</span>            mod, <span class='hb'>cls</span> = _STAGE_DEFAULTS[name]</span>
+<span class="line" id="L257"><span class="ln">257</span>            fam = _installed[name] = <span class='hb'>getattr</span>(importlib.import_module(mod), <span class='hb'>cls</span>)()</span>
+<span class="line" id="L258"><span class="ln">258</span>        <span class='hk'>return</span> fam</span>
+<span class="line" id="L259"><span class="ln">259</span>    <span class='hk'>if</span> name <span class='hk'>not</span> <span class='hk'>in</span> _installed:</span>
+<span class="line" id="L260"><span class="ln">260</span>        fam = <span class='hk'>None</span></span>
+<span class="line" id="L261"><span class="ln">261</span>        routed = os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_STAGES</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>,</span><span class='hs'>&quot;</span>.join(STAGES)).split(<span class='hs'>&quot;</span><span class='hs'>,</span><span class='hs'>&quot;</span>)   <span class='hc'># a check routes some stages only</span></span>
+<span class="line" id="L262"><span class="ln">262</span>        <span class='hk'>if</span> <a href="#def-_families_on" title="_families_on in pyrec/support/hook.py">_families_on</a>() <span class='hk'>and</span> name <span class='hk'>in</span> routed:</span>
+<span class="line" id="L263"><span class="ln">263</span>            <span class='hk'>from</span> pyrec.numerics <span class='hk'>import</span> Numerics</span>
+<span class="line" id="L264"><span class="ln">264</span>            fam = <span class='hb'>getattr</span>(Numerics.<a href="../../pyrec-map/numerics/__init__.py.html#def-Numerics.yrec" title="Numerics.yrec in pyrec/numerics/__init__.py">yrec</a>(), name)</span>
+<span class="line" id="L265"><span class="ln">265</span>        _installed[name] = fam</span>
+<span class="line" id="L266"><span class="ln">266</span>    <span class='hk'>return</span> _installed[name]</span>
+<span class="line" id="L267"><span class="ln">267</span></span>
+<span class="line" id="L268"><span class="ln">268</span></span>
+<span class="line" id="L269"><span class="ln">269</span><span class='hk'>def</span> chains_serve() -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L270"><span class="ln">270</span>    <span class='hs'>&quot;&quot;&quot;Whether the chains&#x27; kernels serve the run&#x27;s settings, as the installed EOS&#x27;s and convection&#x27;s `serves` say (the</span></span>
+<span class="line" id="L271"><span class="ln">271</span><span class='hs'>    defaults&#x27;: no numerical EOS derivatives, LNUMDERIV; the spots, SPOTF, are in the kernel). The chains&#x27; fast-path</span></span>
+<span class="line" id="L272"><span class="ln">272</span><span class='hs'>    tests (qenv&#x27;s and coefft&#x27;s kernel_ok) ask this, once a call. The EOS&#x27;s `serves` takes a point; the run-level test</span></span>
+<span class="line" id="L273"><span class="ln">273</span><span class='hs'>    passes NaN for it (the defaults read no argument), so a family whose answer depends on the point is not yet asked</span></span>
+<span class="line" id="L274"><span class="ln">274</span><span class='hs'>    point by point.&quot;&quot;&quot;</span></span>
+<span class="line" id="L275"><span class="ln">275</span>    <span class='hk'>return</span> <span class='hb'>bool</span>(<a href="#def-eos" title="eos in pyrec/support/hook.py">eos</a>().serves(math.nan, math.nan, math.nan)) <span class='hk'>and</span> <span class='hb'>bool</span>(<a href="#def-convection" title="convection in pyrec/support/hook.py">convection</a>().serves())</span>
+<span class="line" id="L276"><span class="ln">276</span></span>
+<span class="line" id="L277"><span class="ln">277</span></span>
+<span class="line" id="L278"><span class="ln">278</span><span class='hk'>def</span> convection_args(teffl: <span class='hb'>float</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L279"><span class="ln">279</span>    <span class='hs'>&quot;&quot;&quot;The installed convection family&#x27;s data for a chain whose caller passes log Teff `teffl` (coefft&#x27;s loop, the</span></span>
+<span class="line" id="L280"><span class="ln">280</span><span class='hs'>    envelope&#x27;s chain): kernel_args(), with its `teffl` field set where the data has one (the default&#x27;s: the spots&#x27;</span></span>
+<span class="line" id="L281"><span class="ln">281</span><span class='hs'>    correction reads it).&quot;&quot;&quot;</span></span>
+<span class="line" id="L282"><span class="ln">282</span>    d = <a href="#def-convection" title="convection in pyrec/support/hook.py">convection</a>().kernel_args()</span>
+<span class="line" id="L283"><span class="ln">283</span>    <span class='hk'>if</span> <span class='hs'>&quot;</span><span class='hs'>teffl</span><span class='hs'>&quot;</span> <span class='hk'>in</span> <span class='hb'>getattr</span>(d, <span class='hs'>&quot;</span><span class='hs'>_fields</span><span class='hs'>&quot;</span>, ()):</span>
+<span class="line" id="L284"><span class="ln">284</span>        d = d._replace(teffl=<span class='hb'>float</span>(teffl))</span>
+<span class="line" id="L285"><span class="ln">285</span>    <span class='hk'>return</span> d</span>
+<span class="line" id="L286"><span class="ln">286</span></span>
+<span class="line" id="L287"><span class="ln">287</span></span>
+<span class="line" id="L288"><span class="ln">288</span><span class='hk'>def</span> saha_guess():</span>
+<span class="line" id="L289"><span class="ln">289</span>    <span class='hs'>&quot;&quot;&quot;eqsaha&#x27;s starting guess [E, SAHEX1, SAHEX2], carried from one EOS call to the next: State.saha_guess. The</span></span>
+<span class="line" id="L290"><span class="ln">290</span><span class='hs'>    run&#x27;s array is the translated eqsaha.sv, the array its plain code and eqstat2&#x27;s fixed-array tuple read; a Model&#x27;s</span></span>
+<span class="line" id="L291"><span class="ln">291</span><span class='hs'>    State shares it (pyrec.support.bridge), and a copy or restore writes into it in place.&quot;&quot;&quot;</span></span>
+<span class="line" id="L292"><span class="ln">292</span>    <span class='hk'>return</span> _eqsaha.sv</span>
+<span class="line" id="L293"><span class="ln">293</span></span>
+<span class="line" id="L294"><span class="ln">294</span></span>
+<span class="line" id="L295"><span class="ln">295</span><span class='hk'>def</span> eos_chain_args() -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L296"><span class="ln">296</span>    <span class='hs'>&quot;&quot;&quot;The envelope chain&#x27;s EOS context (bsstep.Chain.open, eqstat._eqstat_k): eqstat.eos_args() (the chain&#x27;s own</span></span>
+<span class="line" id="L297"><span class="ln">297</span><span class='hs'>    reads: the Debye-Hueckel X, Y, Z, esac06&#x27;s flags), the EOS family&#x27;s data, the starting guess, and the work array</span></span>
+<span class="line" id="L298"><span class="ln">298</span><span class='hs'>    for the point&#x27;s composition (HCOMP&#x27;s layout, shape (16,); the envelope knows X and Z only).&quot;&quot;&quot;</span></span>
+<span class="line" id="L299"><span class="ln">299</span>    <span class='hk'>return</span> (_eqstat.eos_args(), <a href="#def-eos" title="eos in pyrec/support/hook.py">eos</a>().kernel_args(), <a href="#def-saha_guess" title="saha_guess in pyrec/support/hook.py">saha_guess</a>(), np.zeros(<span class='hn'>16</span>))</span>
+<span class="line" id="L300"><span class="ln">300</span></span>
+<span class="line" id="L301"><span class="ln">301</span></span>
+<span class="line" id="L302"><span class="ln">302</span><span class='hk'>def</span> eqstat(*args):</span>
+<span class="line" id="L303"><span class="ln">303</span>    <span class='hs'>&quot;&quot;&quot;An EOS call outside the chains (physic, envint, starin, ...): the installed family&#x27;s plain code, with</span></span>
+<span class="line" id="L304"><span class="ln">304</span><span class='hs'>    pyrec._translated.eos.eqstat.eqstat&#x27;s 29 arguments and 22 returns.&quot;&quot;&quot;</span></span>
+<span class="line" id="L305"><span class="ln">305</span>    <span class='hk'>return</span> <a href="#def-eos" title="eos in pyrec/support/hook.py">eos</a>().plain(*args)</span>
+<span class="line" id="L306"><span class="ln">306</span></span>
+<span class="line" id="L307"><span class="ln">307</span></span>
+<span class="line" id="L308"><span class="ln">308</span><span class='hk'>def</span> profiles(fp, ft, hcomp, hd, hg, hl, hp, hr, hs, ht, lc, m, teffl, cmixl) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L309"><span class="ln">309</span>    <span class='hs'>&quot;&quot;&quot;The physics at every shell, where STARIN, HPOINT, and GETW called physic: pyrec.physics.profiles.profiles on a</span></span>
+<span class="line" id="L310"><span class="ln">310</span><span class='hs'>    State-like view of these arrays and the translated modules, with the installed EOS, opacity, and convection</span></span>
+<span class="line" id="L311"><span class="ln">311</span><span class='hs'>    families; with PYREC_FAMILIES=0, the translated physic. Arguments as physic&#x27;s.&quot;&quot;&quot;</span></span>
+<span class="line" id="L312"><span class="ln">312</span>    <span class='hk'>if</span> <span class='hk'>not</span> <a href="#def-_families_on" title="_families_on in pyrec/support/hook.py">_families_on</a>():</span>
+<span class="line" id="L313"><span class="ln">313</span>        <span class='hk'>from</span> pyrec._translated.solver.physic <span class='hk'>import</span> physic</span>
+<span class="line" id="L314"><span class="ln">314</span>        physic(fp, ft, hcomp, hd, hg, hl, hp, hr, hs, ht, lc, m, teffl, cmixl)</span>
+<span class="line" id="L315"><span class="ln">315</span>        <span class='hk'>return</span></span>
+<span class="line" id="L316"><span class="ln">316</span>    <span class='hk'>from</span> pyrec._translated.rotation <span class='hk'>import</span> dwmax_mod, temp_mod</span>
+<span class="line" id="L317"><span class="ln">317</span>    <span class='hk'>from</span> pyrec.physics.profiles <span class='hk'>import</span> profiles <span class='hk'>as</span> _profiles</span>
+<span class="line" id="L318"><span class="ln">318</span>    st = <a href="#def-view" title="view in pyrec/support/hook.py">view</a>(log_mass=hs, log_temperature=ht, log_pressure=hp, log_radius=hr, luminosity=hl, composition=hcomp,</span>
+<span class="line" id="L319"><span class="ln">319</span>              log_density=hd, distortion_fp=fp, distortion_ft=ft, mean_gravity=hg, convective=lc, n_shells=m,</span>
+<span class="line" id="L320"><span class="ln">320</span>              log_teff=teffl, mixing_length=cmixl, mean_molecular_weight=temp_mod.hamu,</span>
+<span class="line" id="L321"><span class="ln">321</span>              thermal_diffusivity=temp_mod.thdif, viscosity=temp_mod.visc, shear_limit=dwmax_mod.qwrmax)</span>
+<span class="line" id="L322"><span class="ln">322</span>    <a href="../../pyrec-map/physics/profiles.py.html#def-profiles" title="profiles in pyrec/physics/profiles.py">_profiles</a>(st, SimpleNamespace(eos=<a href="#def-eos" title="eos in pyrec/support/hook.py">eos</a>(), opacity=<a href="#def-opacity" title="opacity in pyrec/support/hook.py">opacity</a>(), convection=<a href="#def-convection" title="convection in pyrec/support/hook.py">convection</a>()))</span>
+<span class="line" id="L323"><span class="ln">323</span></span>
+<span class="line" id="L324"><span class="ln">324</span></span>
+<span class="line" id="L325"><span class="ln">325</span><span class='hk'>def</span> stitch():</span>
+<span class="line" id="L326"><span class="ln">326</span>    <span class='hs'>&quot;&quot;&quot;The .store profile&#x27;s writer (stitch split into the atmosphere family&#x27;s integration and the output module):</span></span>
+<span class="line" id="L327"><span class="ln">327</span><span class='hs'>    pyrec.output.stitch with families, else the translated stitch.&quot;&quot;&quot;</span></span>
+<span class="line" id="L328"><span class="ln">328</span>    <span class='hk'>if</span> <a href="#def-_families_on" title="_families_on in pyrec/support/hook.py">_families_on</a>():</span>
+<span class="line" id="L329"><span class="ln">329</span>        <span class='hk'>from</span> pyrec.output <span class='hk'>import</span> stitch <span class='hk'>as</span> _stitch</span>
+<span class="line" id="L330"><span class="ln">330</span>    <span class='hk'>else</span>:</span>
+<span class="line" id="L331"><span class="ln">331</span>        <span class='hk'>from</span> pyrec._translated.io.stitch <span class='hk'>import</span> stitch <span class='hk'>as</span> _stitch</span>
+<span class="line" id="L332"><span class="ln">332</span>    <span class='hk'>return</span> _stitch</span>
+<span class="line" id="L333"><span class="ln">333</span></span>
+<span class="line" id="L334"><span class="ln">334</span></span>
+<span class="line" id="L335"><span class="ln">335</span><span class='hk'>def</span> view(**fields) -&gt; SimpleNamespace:</span>
+<span class="line" id="L336"><span class="ln">336</span>    <span class='hs'>&quot;&quot;&quot;A State-like view (pyrec.state.State&#x27;s field names) of the translated code&#x27;s arrays and scalars, so that a call</span></span>
+<span class="line" id="L337"><span class="ln">337</span><span class='hs'>    site in the translated code can call a family&#x27;s stage method on it; arrays are shared, scalars are read back by the</span></span>
+<span class="line" id="L338"><span class="ln">338</span><span class='hs'>    caller.&quot;&quot;&quot;</span></span>
+<span class="line" id="L339"><span class="ln">339</span>    <span class='hk'>return</span> SimpleNamespace(**fields)</span>
+<span class="line" id="L340"><span class="ln">340</span></span>
+<span class="line" id="L341"><span class="ln">341</span></span>
+<span class="line" id="L342"><span class="ln">342</span><span class='hc'># How main.step() hands its state to a stage family. False: a State over the translated code&#x27;s own arrays (the run);</span></span>
+<span class="line" id="L343"><span class="ln">343</span><span class='hc'># True: a State of copies, written back after (a check that the family works on a State that shares nothing).</span></span>
+<span class="line" id="L344"><span class="ln">344</span>STATE_COPY = <span class='hk'>False</span></span>
+<span class="line" id="L345"><span class="ln">345</span></span>
+<span class="line" id="L346"><span class="ln">346</span></span>
+<span class="line" id="L347"><span class="ln">347</span><span class='hk'>def</span> state_view(s):</span>
+<span class="line" id="L348"><span class="ln">348</span>    <span class='hs'>&quot;&quot;&quot;A State for main.MainLocals s and the translated modules (pyrec.support.bridge.view).&quot;&quot;&quot;</span></span>
+<span class="line" id="L349"><span class="ln">349</span>    <span class='hk'>from</span> pyrec.support <span class='hk'>import</span> bridge</span>
+<span class="line" id="L350"><span class="ln">350</span>    <span class='hk'>return</span> bridge.<a href="../../pyrec-map/support/bridge.py.html#def-view" title="view in pyrec/support/bridge.py">view</a>(s, copy=STATE_COPY)</span>
+<span class="line" id="L351"><span class="ln">351</span></span>
+<span class="line" id="L352"><span class="ln">352</span></span>
+<span class="line" id="L353"><span class="ln">353</span><span class='hk'>def</span> state_back(st, s) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L354"><span class="ln">354</span>    <span class='hs'>&quot;&quot;&quot;The State st written into main.MainLocals s and the translated modules (pyrec.support.bridge.back).&quot;&quot;&quot;</span></span>
+<span class="line" id="L355"><span class="ln">355</span>    <span class='hk'>from</span> pyrec.support <span class='hk'>import</span> bridge</span>
+<span class="line" id="L356"><span class="ln">356</span>    bridge.<a href="../../pyrec-map/support/bridge.py.html#def-back" title="back in pyrec/support/bridge.py">back</a>(st, s)</span>
+<span class="line" id="L357"><span class="ln">357</span></span>
+<span class="line" id="L358"><span class="ln">358</span></span>
+<span class="line" id="L359"><span class="ln">359</span>_stops = <span class='hk'>None</span></span>
+<span class="line" id="L360"><span class="ln">360</span></span>
+<span class="line" id="L361"><span class="ln">361</span></span>
+<span class="line" id="L362"><span class="ln">362</span><span class='hk'>def</span> stop_outcome(st) -&gt; <span class='hb'>str</span>:</span>
+<span class="line" id="L363"><span class="ln">363</span>    <span class='hs'>&quot;&quot;&quot;YREC&#x27;s stops (pyrec.model.yrec_stops) on the State st, in turn until one is met: &#x27;next&#x27;, or the met</span></span>
+<span class="line" id="L364"><span class="ln">364</span><span class='hs'>    stop&#x27;s outcome (&#x27;end_kind&#x27;, &#x27;rescale&#x27;).&quot;&quot;&quot;</span></span>
+<span class="line" id="L365"><span class="ln">365</span>    <span class='hk'>global</span> _stops</span>
+<span class="line" id="L366"><span class="ln">366</span>    <span class='hk'>if</span> _stops <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L367"><span class="ln">367</span>        <span class='hk'>from</span> pyrec.model <span class='hk'>import</span> yrec_stops</span>
+<span class="line" id="L368"><span class="ln">368</span>        _stops = <a href="../../pyrec-map/model.py.html#def-yrec_stops" title="yrec_stops in pyrec/model.py">yrec_stops</a>()</span>
+<span class="line" id="L369"><span class="ln">369</span>    model = SimpleNamespace(state=st)</span>
+<span class="line" id="L370"><span class="ln">370</span>    stop = <span class='hb'>next</span>((x <span class='hk'>for</span> x <span class='hk'>in</span> _stops <span class='hk'>if</span> x(model)), <span class='hk'>None</span>)</span>
+<span class="line" id="L371"><span class="ln">371</span>    <span class='hk'>return</span> <span class='hs'>&quot;</span><span class='hs'>next</span><span class='hs'>&quot;</span> <span class='hk'>if</span> stop <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>else</span> stop.outcome</span>
+<span class="line" id="L372"><span class="ln">372</span></span>
+<span class="line" id="L373"><span class="ln">373</span></span>
+<span class="line" id="L374"><span class="ln">374</span>_driver = <span class='hk'>None</span></span>
+<span class="line" id="L375"><span class="ln">375</span></span>
+<span class="line" id="L376"><span class="ln">376</span></span>
+<span class="line" id="L377"><span class="ln">377</span><span class='hk'>def</span> driver():</span>
+<span class="line" id="L378"><span class="ln">378</span>    <span class='hs'>&quot;&quot;&quot;The YRECDriver (a Model with YREC&#x27;s families, which it installs here), created at the first call; None for</span></span>
+<span class="line" id="L379"><span class="ln">379</span><span class='hs'>    the translated model loop, main.step() (PYREC_FAMILIES=0, PYREC_MODEL=0, or PYREC_STAGES set, which routes single</span></span>
+<span class="line" id="L380"><span class="ln">380</span><span class='hs'>    stages through step()).&quot;&quot;&quot;</span></span>
+<span class="line" id="L381"><span class="ln">381</span>    <span class='hk'>global</span> _driver</span>
+<span class="line" id="L382"><span class="ln">382</span>    <span class='hk'>if</span> _driver <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>and</span> <a href="#def-_families_on" title="_families_on in pyrec/support/hook.py">_families_on</a>() <span class='hk'>and</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_MODEL</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>1</span><span class='hs'>&quot;</span>) != <span class='hs'>&quot;</span><span class='hs'>0</span><span class='hs'>&quot;</span> \</span>
+<span class="line" id="L383"><span class="ln">383</span>            <span class='hk'>and</span> <span class='hs'>&quot;</span><span class='hs'>PYREC_STAGES</span><span class='hs'>&quot;</span> <span class='hk'>not</span> <span class='hk'>in</span> os.environ:</span>
+<span class="line" id="L384"><span class="ln">384</span>        <span class='hk'>from</span> pyrec.driver <span class='hk'>import</span> YRECDriver</span>
+<span class="line" id="L385"><span class="ln">385</span>        _driver = <a href="../../pyrec-map/driver.py.html#def-YRECDriver" title="YRECDriver in pyrec/driver.py">YRECDriver</a>()</span>
+<span class="line" id="L386"><span class="ln">386</span>    <span class='hk'>return</span> _driver</span>
+<span class="line" id="L387"><span class="ln">387</span></span>
+<span class="line" id="L388"><span class="ln">388</span></span>
+<span class="line" id="L389"><span class="ln">389</span><span class='hk'>def</span> _pyrec_own(fam) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L390"><span class="ln">390</span>    <span class='hk'>return</span> <span class='hb'>isinstance</span>(fam, (PyrecOpacity, PyrecEOS, PyrecConvection, PyrecAtmosphere))</span>
+<span class="line" id="L391"><span class="ln">391</span></span>
+<span class="line" id="L392"><span class="ln">392</span></span>
+<span class="line" id="L393"><span class="ln">393</span><span class='hk'>def</span> chains() -&gt; SimpleNamespace:</span>
+<span class="line" id="L394"><span class="ln">394</span>    <span class='hs'>&quot;&quot;&quot;The chain functions (CHAINS&#x27; names) that call the installed families&#x27; kernels; the translated code&#x27;s own kernels</span></span>
+<span class="line" id="L395"><span class="ln">395</span><span class='hs'>    when the chain families are the translated routines&#x27; own bindings (PYREC_FAMILIES=0; the network is then bound to</span></span>
+<span class="line" id="L396"><span class="ln">396</span><span class='hs'>    engeb&#x27;s own kernels).&quot;&quot;&quot;</span></span>
+<span class="line" id="L397"><span class="ln">397</span>    <span class='hk'>global</span> _chains</span>
+<span class="line" id="L398"><span class="ln">398</span>    <span class='hk'>if</span> _chains <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L399"><span class="ln">399</span>        fams = {name: <a href="#def-_family" title="_family in pyrec/support/hook.py">_family</a>(name) <span class='hk'>for</span> name <span class='hk'>in</span> FAMILIES}</span>
+<span class="line" id="L400"><span class="ln">400</span>        own = <span class='hb'>all</span>(<a href="#def-_pyrec_own" title="_pyrec_own in pyrec/support/hook.py">_pyrec_own</a>(f) <span class='hk'>for</span> n, f <span class='hk'>in</span> fams.items() <span class='hk'>if</span> n != <span class='hs'>&quot;</span><span class='hs'>network</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L401"><span class="ln">401</span>        <span class='hk'>if</span> own <span class='hk'>and</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_FAMILIES</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>1</span><span class='hs'>&quot;</span>) == <span class='hs'>&quot;</span><span class='hs'>0</span><span class='hs'>&quot;</span>:</span>
+<span class="line" id="L402"><span class="ln">402</span>            <span class='hk'>import</span> importlib</span>
+<span class="line" id="L403"><span class="ln">403</span>            ns = {}</span>
+<span class="line" id="L404"><span class="ln">404</span>            <span class='hk'>for</span> mod, names <span class='hk'>in</span> CHAINS:</span>
+<span class="line" id="L405"><span class="ln">405</span>                m = importlib.import_module(mod)</span>
+<span class="line" id="L406"><span class="ln">406</span>                ns.update({n: <span class='hb'>getattr</span>(m, n) <span class='hk'>for</span> n <span class='hk'>in</span> names})</span>
+<span class="line" id="L407"><span class="ln">407</span>            _chains = SimpleNamespace(**ns)</span>
+<span class="line" id="L408"><span class="ln">408</span>        <span class='hk'>else</span>:</span>
+<span class="line" id="L409"><span class="ln">409</span>            <span class='hk'>from</span> pyrec.support.gen <span class='hk'>import</span> make_chains</span>
+<span class="line" id="L410"><span class="ln">410</span>            _chains = <a href="../../pyrec-map/support/gen.py.html#def-make_chains" title="make_chains in pyrec/support/gen.py">make_chains</a>(CHAINS, {name: <span class='hb'>getattr</span>(fams[f], attr) <span class='hk'>for</span> name, (f, attr) <span class='hk'>in</span> KERNELS.items()})</span>
+<span class="line" id="L411"><span class="ln">411</span>    <span class='hk'>return</span> _chains</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

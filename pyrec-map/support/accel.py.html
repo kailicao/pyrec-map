@@ -1,0 +1,374 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/support/accel.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ pyrec / support/accel.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-_module_level_'>(module level)</a></li><li><a href='#def-_skip_blas_check'>_skip_blas_check</a></li><li><a href='#def-_index_as_fortran'>_index_as_fortran</a></li><li><a href='#def-_index_as_fortran.fix_integer_index'>_index_as_fortran.fix_integer_index</a></li><li><a href='#def-_private_callees'>_private_callees</a></li><li><a href='#def-_private_callees._optimize_final_module'>_private_callees._optimize_final_module</a></li><li><a href='#def-njit'>njit</a></li><li><a href='#def-njit_as'>njit_as</a></li><li><a href='#def-ArrayGroup'>ArrayGroup</a></li><li><a href='#def-ArrayGroup.__init__'>ArrayGroup.__init__</a></li><li><a href='#def-ArrayGroup.get'>ArrayGroup.get</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>support/accel.py</h1>
+<p class='muted'>pyrec: 191 lines · 10 definitions</p>
+<pre class='doc'>Numba for pyrec&#x27;s hot routines: the switch, the compiler&#x27;s options, two adjustments of how Numba compiles pyrec&#x27;s
+own kernels, and ArrayGroup.
+
+Not a translation of a Fortran file. A routine that is compiled keeps its plain Python body as the reference, and a
+kernel beside it, in the same file, named `_&lt;routine&gt;_nb`; the routine runs the kernel when USE_NUMBA is True and its
+plain body otherwise, and the tests check that the two agree to the last bit (tests/test_eos06.py). Numba reads a
+module-level array or scalar as a constant frozen when the kernel is compiled, and does not compile a write to one, so a
+kernel takes the module variables it reads and sets as arguments: The routine, plain Python with the Fortran&#x27;s
+signature, passes the module&#x27;s arrays in (changed in place) and writes back the scalars the kernel returns
+(docs/conventions.md, Numba). Kernels are compiled without fastmath, so that they keep the Fortran&#x27;s operations, in its
+order, with IEEE rounding.
+
+USE_NUMBA is True unless the environment sets PYREC_NO_NUMBA (to any value), or Numba cannot be imported; in that
+case one line on stderr says so, and the plain Python runs (much slower). It is read when a routine is called, so
+a test can set `accel.USE_NUMBA` to run either.
+
+Numba&#x27;s check for BLAS (np.dot and np.linalg in kernels), which imports scipy.linalg, is skipped at import unless
+the environment sets PYREC_BLAS_CHECK (to any value): see _skip_blas_check.</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_module_level_'><h3><span class='kind'>module code</span>(module level)</h3>
+
+<details><summary>External calls (3)</summary><p><code>os.environ.get</code> ×4, <code>print</code>, <code>re.compile</code></p></details>
+</section>
+<section class='def' id='def-_skip_blas_check'><h3><span class='kind'>function</span>_skip_blas_check</h3>
+<p class='muted'><a href='#L37-L54'>lines 37–54</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Numba&#x27;s BLAS check, run without importing scipy.linalg (about 0.09 s of every run&#x27;s startup).
+
+When Numba first loads or compiles a kernel, it imports `numba.np.arraymath`, which checks once whether BLAS is
+available (for np.dot and np.linalg in kernels) by importing `scipy.linalg.cython_blas`, and with it all of
+scipy.linalg. No pyrec kernel uses BLAS, so arraymath is imported here with scipy.linalg masked: the check
+finds no BLAS, and the mask is lifted at once, so that any later `import scipy.linalg` works as usual. A kernel
+that used np.dot or np.linalg would then fail to compile in that process (unless scipy.linalg was imported
+before pyrec). Nothing is done when scipy.linalg or arraymath is already imported. The environment variable
+PYREC_BLAS_CHECK (any value) turns the skip off, for a kernel that needs BLAS.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a></p>
+
+
+</section>
+<section class='def' id='def-_index_as_fortran'><h3><span class='kind'>function</span>_index_as_fortran</h3>
+<p class='muted'><a href='#L64-L99'>lines 64–99</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>pyrec&#x27;s kernels compiled without Numba&#x27;s test for an index that counts from the array&#x27;s end (about
+8% of a run).
+
+Python lets `a[-1]` mean the last element, so Numba puts a test of the index&#x27;s sign, and an addition of the
+dimension&#x27;s size, before every element access with a signed index. The Fortran has no such index, and neither do
+pyrec&#x27;s kernels: their indices are the Fortran&#x27;s own, from 1 (element 0 unused). The test is left out of the
+functions of pyrec&#x27;s own modules (`pyrec` and the generated chains), recognized by the name of the function being
+compiled; everything else Numba compiles in the same process (its own library code, a user&#x27;s kernels, a family
+written outside pyrec) is compiled as usual. A negative index written as a constant (`a[-1]`) keeps the test, so it
+still means what it does in Python; a computed one would read before the array&#x27;s start, as it would in the Fortran,
+and is caught by a run with NUMBA_BOUNDSCHECK=1 (docs/conventions.md, Numba).
+
+This replaces one function of Numba&#x27;s internals, `numba.np.arrayobj.fix_integer_index`, with a wrapper
+around it. Where that function is missing or takes other arguments (another Numba), nothing is changed: the
+kernels give the same results, a little slower. The environment variable PYREC_INDEX_WRAP (any value) turns
+it off.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a></p>
+<details><summary>External calls (2)</summary><p><code>inspect.signature</code>, <code>list</code></p></details>
+
+
+</section>
+<section class='def' id='def-_index_as_fortran.fix_integer_index'><h3><span class='kind'>function</span>_index_as_fortran.fix_integer_index</h3>
+<p class='muted'><a href='#L92-L97'>lines 92–97</a></p>
+
+<details><summary>External calls (4)</summary><p><code>_OWN_KERNEL.match</code>, <code>context.cast</code>, <code>isinstance</code> ×2, <code>original</code></p></details>
+
+
+</section>
+<section class='def' id='def-_private_callees'><h3><span class='kind'>function</span>_private_callees</h3>
+<p class='muted'><a href='#L106-L137'>lines 106–137</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>pyrec&#x27;s kernels made private to the module of each kernel that calls them, before that module is optimized.
+
+A kernel that calls another takes a copy of the callee&#x27;s code into its own module, under a linkage that lets
+several modules hold the same function (linkonce_odr). For such a function LLVM keeps the general calling
+convention, in which Numba passes an array as seven values (its data pointer, shape, strides, ...): a call with
+30 array arguments writes some 200 values to the stack, most of which the callee never reads. Nothing outside
+the caller&#x27;s module calls its copy, so the copies of pyrec&#x27;s own kernels (recognized by name, as in
+_index_as_fortran) are given internal linkage; LLVM then drops the arguments a callee does not use, passes the
+rest in registers, and inlines more freely. The operations, and so the results, are the same.
+
+This wraps one method of Numba&#x27;s internals, `numba.core.codegen.CPUCodeLibrary._optimize_final_module`.
+Where it is missing or takes other arguments, nothing is changed. The environment variable PYREC_SHARED_CALLEES
+(any value) turns it off.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a></p>
+<details><summary>External calls (2)</summary><p><code>inspect.signature</code>, <code>list</code></p></details>
+
+
+</section>
+<section class='def' id='def-_private_callees._optimize_final_module'><h3><span class='kind'>function</span>_private_callees._optimize_final_module</h3>
+<p class='muted'><a href='#L131-L135'>lines 131–135</a></p>
+
+<details><summary>External calls (2)</summary><p><code>_OWN_KERNEL.match</code>, <code>original</code></p></details>
+
+
+</section>
+<section class='def' id='def-njit'><h3><span class='kind'>function</span>njit</h3>
+<p class='muted'><a href='#L144-L156'>lines 144–156</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>numba.njit with the options every kernel uses (no fastmath; cached on disk; errors as NumPy gives them,
+so that a division by zero gives inf or NaN as in the Fortran); the function itself when Numba is missing.
+
+Used bare (`@accel.njit`, `accel.njit(f)`) or with further options passed to numba.njit
+(`@accel.njit(inline=&#x27;always&#x27;)`); an option given here overrides the common one of the same name.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/composition.py.html#def-_module_level_'>(module level)</a>, <a href='../../pyrec-map/physics/convection.py.html#def-Convection.point'>Convection.point</a>, <a href='../../pyrec-map/physics/eos.py.html#def-EOS.point'>EOS.point</a>, <a href='../../pyrec-map/physics/eos.py.html#def-EOS.update_hints'>EOS.update_hints</a>, <a href='../../pyrec-map/physics/network.py.html#def-Network.point'>Network.point</a>, <a href='../../pyrec-map/physics/network.py.html#def-Network.serves'>Network.serves</a>, <a href='../../pyrec-map/physics/opacity.py.html#def-Opacity.point'>Opacity.point</a>, <a href='#def-njit'>njit</a>, <a href='#def-njit_as'>njit_as</a></p>
+<details><summary>External calls (3)</summary><p><code>dict</code>, <code>kwargs.update</code>, <code>numba.njit</code></p></details>
+
+
+</section>
+<section class='def' id='def-njit_as'><h3><span class='kind'>function</span>njit_as</h3>
+<p class='muted'><a href='#L159-L170'>lines 159–170</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>f compiled as njit compiles it, with the global names given bound to other functions (the kernels of the
+routines f calls), so that a routine&#x27;s plain body, which calls plain routines, is also its kernel&#x27;s source:
+`_thdiff_nb = accel.njit_as(thdiff, ludcmp=_ludcmp_nb, lubksb=_lubksb_nb)`. The copy keeps f&#x27;s code, file, and
+module (Numba&#x27;s disk cache finds its source), its name suffixed `_nb`. f itself when Numba is missing.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/physics/shear.py.html#def-_module_level_'>(module level)</a></p>
+<details><summary>External calls (3)</summary><p><code>dict</code>, <code>g.update</code>, <code>types.FunctionType</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L170' title='the call, line 170'>170</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-ArrayGroup'><h3><span class='kind'>class</span>ArrayGroup</h3>
+<p class='muted'><a href='#L173-L191'>lines 173–191</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>One object holding a group of module arrays, passed to the kernels as a single argument (a Numba structref,
+proxy: the class made by structref.define_proxy), so that a call unboxes one argument instead of one per array.
+The object holds the arrays themselves (the same memory as the modules&#x27; names), so a change made in place on
+either side is seen by both. It is rebuilt when a module name is bound to another array (as a test may do):
+get() compares, by identity, the arrays the getter returns now with those the object holds.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-ArrayGroup.__init__'><h3><span class='kind'>method</span>ArrayGroup.__init__</h3>
+<p class='muted'><a href='#L182-L185'>lines 182–185</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>getter() returns the module arrays checked at each get(); fixed holds arrays no module name can rebind
+(a file&#x27;s own work arrays), appended after them.</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>tuple</code></p></details>
+
+
+</section>
+<section class='def' id='def-ArrayGroup.get'><h3><span class='kind'>method</span>ArrayGroup.get</h3>
+<p class='muted'><a href='#L187-L191'>lines 187–191</a></p>
+
+<details><summary>External calls (4)</summary><p><code>all</code>, <code>map</code>, <code>self.getter</code>, <code>self.proxy</code></p></details>
+
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;Numba for pyrec&#x27;s hot routines: the switch, the compiler&#x27;s options, two adjustments of how Numba compiles pyrec&#x27;s</span></span>
+<span class="line" id="L2"><span class="ln">2</span><span class='hs'>own kernels, and ArrayGroup.</span></span>
+<span class="line" id="L3"><span class="ln">3</span></span>
+<span class="line" id="L4"><span class="ln">4</span><span class='hs'>Not a translation of a Fortran file. A routine that is compiled keeps its plain Python body as the reference, and a</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>kernel beside it, in the same file, named `_&lt;routine&gt;_nb`; the routine runs the kernel when USE_NUMBA is True and its</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>plain body otherwise, and the tests check that the two agree to the last bit (tests/test_eos06.py). Numba reads a</span></span>
+<span class="line" id="L7"><span class="ln">7</span><span class='hs'>module-level array or scalar as a constant frozen when the kernel is compiled, and does not compile a write to one, so a</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>kernel takes the module variables it reads and sets as arguments: The routine, plain Python with the Fortran&#x27;s</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>signature, passes the module&#x27;s arrays in (changed in place) and writes back the scalars the kernel returns</span></span>
+<span class="line" id="L10"><span class="ln">10</span><span class='hs'>(docs/conventions.md, Numba). Kernels are compiled without fastmath, so that they keep the Fortran&#x27;s operations, in its</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>order, with IEEE rounding.</span></span>
+<span class="line" id="L12"><span class="ln">12</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>USE_NUMBA is True unless the environment sets PYREC_NO_NUMBA (to any value), or Numba cannot be imported; in that</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>case one line on stderr says so, and the plain Python runs (much slower). It is read when a routine is called, so</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>a test can set `accel.USE_NUMBA` to run either.</span></span>
+<span class="line" id="L16"><span class="ln">16</span></span>
+<span class="line" id="L17"><span class="ln">17</span><span class='hs'>Numba&#x27;s check for BLAS (np.dot and np.linalg in kernels), which imports scipy.linalg, is skipped at import unless</span></span>
+<span class="line" id="L18"><span class="ln">18</span><span class='hs'>the environment sets PYREC_BLAS_CHECK (to any value): see _skip_blas_check.</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L20"><span class="ln">20</span><span class='hk'>import</span> inspect</span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hk'>import</span> operator</span>
+<span class="line" id="L22"><span class="ln">22</span><span class='hk'>import</span> os</span>
+<span class="line" id="L23"><span class="ln">23</span><span class='hk'>import</span> re</span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hk'>import</span> sys</span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hk'>import</span> types</span>
+<span class="line" id="L26"><span class="ln">26</span></span>
+<span class="line" id="L27"><span class="ln">27</span><span class='hk'>try</span>:</span>
+<span class="line" id="L28"><span class="ln">28</span>    <span class='hk'>import</span> numba</span>
+<span class="line" id="L29"><span class="ln">29</span>    HAVE_NUMBA = <span class='hk'>True</span></span>
+<span class="line" id="L30"><span class="ln">30</span><span class='hk'>except</span> ImportError:  <span class='hc'># the plain Python still runs</span></span>
+<span class="line" id="L31"><span class="ln">31</span>    HAVE_NUMBA = <span class='hk'>False</span></span>
+<span class="line" id="L32"><span class="ln">32</span>    <span class='hb'>print</span>(<span class='hs'>&quot;</span><span class='hs'>pyrec: Numba is not installed; the hot routines run as plain Python (much slower).</span><span class='hs'>&quot;</span>, file=sys.stderr)</span>
+<span class="line" id="L33"><span class="ln">33</span></span>
+<span class="line" id="L34"><span class="ln">34</span>USE_NUMBA = HAVE_NUMBA <span class='hk'>and</span> <span class='hk'>not</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_NO_NUMBA</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L35"><span class="ln">35</span></span>
+<span class="line" id="L36"><span class="ln">36</span></span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hk'>def</span> _skip_blas_check() -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L38"><span class="ln">38</span>    <span class='hs'>&quot;&quot;&quot;Numba&#x27;s BLAS check, run without importing scipy.linalg (about 0.09 s of every run&#x27;s startup).</span></span>
+<span class="line" id="L39"><span class="ln">39</span></span>
+<span class="line" id="L40"><span class="ln">40</span><span class='hs'>    When Numba first loads or compiles a kernel, it imports `numba.np.arraymath`, which checks once whether BLAS is</span></span>
+<span class="line" id="L41"><span class="ln">41</span><span class='hs'>    available (for np.dot and np.linalg in kernels) by importing `scipy.linalg.cython_blas`, and with it all of</span></span>
+<span class="line" id="L42"><span class="ln">42</span><span class='hs'>    scipy.linalg. No pyrec kernel uses BLAS, so arraymath is imported here with scipy.linalg masked: the check</span></span>
+<span class="line" id="L43"><span class="ln">43</span><span class='hs'>    finds no BLAS, and the mask is lifted at once, so that any later `import scipy.linalg` works as usual. A kernel</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hs'>    that used np.dot or np.linalg would then fail to compile in that process (unless scipy.linalg was imported</span></span>
+<span class="line" id="L45"><span class="ln">45</span><span class='hs'>    before pyrec). Nothing is done when scipy.linalg or arraymath is already imported. The environment variable</span></span>
+<span class="line" id="L46"><span class="ln">46</span><span class='hs'>    PYREC_BLAS_CHECK (any value) turns the skip off, for a kernel that needs BLAS.</span></span>
+<span class="line" id="L47"><span class="ln">47</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L48"><span class="ln">48</span>    <span class='hk'>if</span> <span class='hs'>&quot;</span><span class='hs'>scipy.linalg</span><span class='hs'>&quot;</span> <span class='hk'>in</span> sys.modules <span class='hk'>or</span> <span class='hs'>&quot;</span><span class='hs'>numba.np.arraymath</span><span class='hs'>&quot;</span> <span class='hk'>in</span> sys.modules:</span>
+<span class="line" id="L49"><span class="ln">49</span>        <span class='hk'>return</span></span>
+<span class="line" id="L50"><span class="ln">50</span>    sys.modules[<span class='hs'>&quot;</span><span class='hs'>scipy.linalg</span><span class='hs'>&quot;</span>] = <span class='hk'>None</span>  <span class='hc'># `import scipy.linalg...` raises ImportError while this is set</span></span>
+<span class="line" id="L51"><span class="ln">51</span>    <span class='hk'>try</span>:</span>
+<span class="line" id="L52"><span class="ln">52</span>        <span class='hk'>import</span> numba.np.arraymath  <span class='hc'># noqa: F401  (Numba&#x27;s BLAS check runs here, once a process)</span></span>
+<span class="line" id="L53"><span class="ln">53</span>    <span class='hk'>finally</span>:</span>
+<span class="line" id="L54"><span class="ln">54</span>        <span class='hk'>del</span> sys.modules[<span class='hs'>&quot;</span><span class='hs'>scipy.linalg</span><span class='hs'>&quot;</span>]</span>
+<span class="line" id="L55"><span class="ln">55</span></span>
+<span class="line" id="L56"><span class="ln">56</span></span>
+<span class="line" id="L57"><span class="ln">57</span><span class='hk'>if</span> HAVE_NUMBA <span class='hk'>and</span> <span class='hk'>not</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_BLAS_CHECK</span><span class='hs'>&quot;</span>):</span>
+<span class="line" id="L58"><span class="ln">58</span>    <a href="#def-_skip_blas_check" title="_skip_blas_check in pyrec/support/accel.py">_skip_blas_check</a>()</span>
+<span class="line" id="L59"><span class="ln">59</span></span>
+<span class="line" id="L60"><span class="ln">60</span></span>
+<span class="line" id="L61"><span class="ln">61</span>_OWN_KERNEL = re.compile(<span class='hs'>r</span><span class='hs'>&quot;</span><span class='hs'>_ZN</span><span class='hs'>\</span><span class='hs'>d+(?:pyrec</span><span class='hs'>\</span><span class='hs'>d|_gen_)</span><span class='hs'>&quot;</span>)  <span class='hc'># the symbol of a function in pyrec&#x27;s modules</span></span>
+<span class="line" id="L62"><span class="ln">62</span></span>
+<span class="line" id="L63"><span class="ln">63</span></span>
+<span class="line" id="L64"><span class="ln">64</span><span class='hk'>def</span> _index_as_fortran() -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L65"><span class="ln">65</span>    <span class='hs'>&quot;&quot;&quot;pyrec&#x27;s kernels compiled without Numba&#x27;s test for an index that counts from the array&#x27;s end (about</span></span>
+<span class="line" id="L66"><span class="ln">66</span><span class='hs'>    8% of a run).</span></span>
+<span class="line" id="L67"><span class="ln">67</span></span>
+<span class="line" id="L68"><span class="ln">68</span><span class='hs'>    Python lets `a[-1]` mean the last element, so Numba puts a test of the index&#x27;s sign, and an addition of the</span></span>
+<span class="line" id="L69"><span class="ln">69</span><span class='hs'>    dimension&#x27;s size, before every element access with a signed index. The Fortran has no such index, and neither do</span></span>
+<span class="line" id="L70"><span class="ln">70</span><span class='hs'>    pyrec&#x27;s kernels: their indices are the Fortran&#x27;s own, from 1 (element 0 unused). The test is left out of the</span></span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hs'>    functions of pyrec&#x27;s own modules (`pyrec` and the generated chains), recognized by the name of the function being</span></span>
+<span class="line" id="L72"><span class="ln">72</span><span class='hs'>    compiled; everything else Numba compiles in the same process (its own library code, a user&#x27;s kernels, a family</span></span>
+<span class="line" id="L73"><span class="ln">73</span><span class='hs'>    written outside pyrec) is compiled as usual. A negative index written as a constant (`a[-1]`) keeps the test, so it</span></span>
+<span class="line" id="L74"><span class="ln">74</span><span class='hs'>    still means what it does in Python; a computed one would read before the array&#x27;s start, as it would in the Fortran,</span></span>
+<span class="line" id="L75"><span class="ln">75</span><span class='hs'>    and is caught by a run with NUMBA_BOUNDSCHECK=1 (docs/conventions.md, Numba).</span></span>
+<span class="line" id="L76"><span class="ln">76</span></span>
+<span class="line" id="L77"><span class="ln">77</span><span class='hs'>    This replaces one function of Numba&#x27;s internals, `numba.np.arrayobj.fix_integer_index`, with a wrapper</span></span>
+<span class="line" id="L78"><span class="ln">78</span><span class='hs'>    around it. Where that function is missing or takes other arguments (another Numba), nothing is changed: the</span></span>
+<span class="line" id="L79"><span class="ln">79</span><span class='hs'>    kernels give the same results, a little slower. The environment variable PYREC_INDEX_WRAP (any value) turns</span></span>
+<span class="line" id="L80"><span class="ln">80</span><span class='hs'>    it off.</span></span>
+<span class="line" id="L81"><span class="ln">81</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L82"><span class="ln">82</span>    <span class='hk'>try</span>:</span>
+<span class="line" id="L83"><span class="ln">83</span>        <span class='hk'>from</span> llvmlite <span class='hk'>import</span> ir</span>
+<span class="line" id="L84"><span class="ln">84</span>        <span class='hk'>from</span> numba.core <span class='hk'>import</span> types <span class='hk'>as</span> nbtypes</span>
+<span class="line" id="L85"><span class="ln">85</span>        <span class='hk'>from</span> numba.np <span class='hk'>import</span> arrayobj</span>
+<span class="line" id="L86"><span class="ln">86</span>        original = arrayobj.fix_integer_index</span>
+<span class="line" id="L87"><span class="ln">87</span>        <span class='hk'>if</span> <span class='hb'>list</span>(inspect.signature(original).parameters) != [<span class='hs'>&quot;</span><span class='hs'>context</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>builder</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>idxty</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>idx</span><span class='hs'>&quot;</span>, <span class='hs'>&quot;</span><span class='hs'>size</span><span class='hs'>&quot;</span>]:</span>
+<span class="line" id="L88"><span class="ln">88</span>            <span class='hk'>return</span></span>
+<span class="line" id="L89"><span class="ln">89</span>    <span class='hk'>except</span> Exception:  <span class='hc'># another Numba: leave it as it is</span></span>
+<span class="line" id="L90"><span class="ln">90</span>        <span class='hk'>return</span></span>
+<span class="line" id="L91"><span class="ln">91</span></span>
+<span class="line" id="L92"><span class="ln">92</span>    <span class='hk'>def</span> fix_integer_index(context, builder, idxty, idx, size):</span>
+<span class="line" id="L93"><span class="ln">93</span>        <span class='hk'>if</span> idxty.signed <span class='hk'>and</span> _OWN_KERNEL.match(builder.function.name):</span>
+<span class="line" id="L94"><span class="ln">94</span>            end_relative = <span class='hb'>isinstance</span>(idx, ir.Constant) <span class='hk'>and</span> <span class='hb'>isinstance</span>(idx.constant, <span class='hb'>int</span>) <span class='hk'>and</span> idx.constant &lt; <span class='hn'>0</span></span>
+<span class="line" id="L95"><span class="ln">95</span>            <span class='hk'>if</span> <span class='hk'>not</span> end_relative:</span>
+<span class="line" id="L96"><span class="ln">96</span>                <span class='hk'>return</span> context.cast(builder, idx, idxty, nbtypes.intp)</span>
+<span class="line" id="L97"><span class="ln">97</span>        <span class='hk'>return</span> original(context, builder, idxty, idx, size)</span>
+<span class="line" id="L98"><span class="ln">98</span></span>
+<span class="line" id="L99"><span class="ln">99</span>    arrayobj.fix_integer_index = fix_integer_index</span>
+<span class="line" id="L100"><span class="ln">100</span></span>
+<span class="line" id="L101"><span class="ln">101</span></span>
+<span class="line" id="L102"><span class="ln">102</span><span class='hk'>if</span> HAVE_NUMBA <span class='hk'>and</span> <span class='hk'>not</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_INDEX_WRAP</span><span class='hs'>&quot;</span>):</span>
+<span class="line" id="L103"><span class="ln">103</span>    <a href="#def-_index_as_fortran" title="_index_as_fortran in pyrec/support/accel.py">_index_as_fortran</a>()</span>
+<span class="line" id="L104"><span class="ln">104</span></span>
+<span class="line" id="L105"><span class="ln">105</span></span>
+<span class="line" id="L106"><span class="ln">106</span><span class='hk'>def</span> _private_callees() -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L107"><span class="ln">107</span>    <span class='hs'>&quot;&quot;&quot;pyrec&#x27;s kernels made private to the module of each kernel that calls them, before that module is optimized.</span></span>
+<span class="line" id="L108"><span class="ln">108</span></span>
+<span class="line" id="L109"><span class="ln">109</span><span class='hs'>    A kernel that calls another takes a copy of the callee&#x27;s code into its own module, under a linkage that lets</span></span>
+<span class="line" id="L110"><span class="ln">110</span><span class='hs'>    several modules hold the same function (linkonce_odr). For such a function LLVM keeps the general calling</span></span>
+<span class="line" id="L111"><span class="ln">111</span><span class='hs'>    convention, in which Numba passes an array as seven values (its data pointer, shape, strides, ...): a call with</span></span>
+<span class="line" id="L112"><span class="ln">112</span><span class='hs'>    30 array arguments writes some 200 values to the stack, most of which the callee never reads. Nothing outside</span></span>
+<span class="line" id="L113"><span class="ln">113</span><span class='hs'>    the caller&#x27;s module calls its copy, so the copies of pyrec&#x27;s own kernels (recognized by name, as in</span></span>
+<span class="line" id="L114"><span class="ln">114</span><span class='hs'>    _index_as_fortran) are given internal linkage; LLVM then drops the arguments a callee does not use, passes the</span></span>
+<span class="line" id="L115"><span class="ln">115</span><span class='hs'>    rest in registers, and inlines more freely. The operations, and so the results, are the same.</span></span>
+<span class="line" id="L116"><span class="ln">116</span></span>
+<span class="line" id="L117"><span class="ln">117</span><span class='hs'>    This wraps one method of Numba&#x27;s internals, `numba.core.codegen.CPUCodeLibrary._optimize_final_module`.</span></span>
+<span class="line" id="L118"><span class="ln">118</span><span class='hs'>    Where it is missing or takes other arguments, nothing is changed. The environment variable PYREC_SHARED_CALLEES</span></span>
+<span class="line" id="L119"><span class="ln">119</span><span class='hs'>    (any value) turns it off.</span></span>
+<span class="line" id="L120"><span class="ln">120</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L121"><span class="ln">121</span>    <span class='hk'>try</span>:</span>
+<span class="line" id="L122"><span class="ln">122</span>        <span class='hk'>import</span> llvmlite.binding <span class='hk'>as</span> ll</span>
+<span class="line" id="L123"><span class="ln">123</span>        <span class='hk'>from</span> numba.core <span class='hk'>import</span> codegen</span>
+<span class="line" id="L124"><span class="ln">124</span>        original = codegen.CPUCodeLibrary._optimize_final_module</span>
+<span class="line" id="L125"><span class="ln">125</span>        shared = ll.Linkage.linkonce_odr</span>
+<span class="line" id="L126"><span class="ln">126</span>        <span class='hk'>if</span> <span class='hb'>list</span>(inspect.signature(original).parameters) != [<span class='hs'>&quot;</span><span class='hs'>self</span><span class='hs'>&quot;</span>]:</span>
+<span class="line" id="L127"><span class="ln">127</span>            <span class='hk'>return</span></span>
+<span class="line" id="L128"><span class="ln">128</span>    <span class='hk'>except</span> Exception:  <span class='hc'># another Numba: leave it as it is</span></span>
+<span class="line" id="L129"><span class="ln">129</span>        <span class='hk'>return</span></span>
+<span class="line" id="L130"><span class="ln">130</span></span>
+<span class="line" id="L131"><span class="ln">131</span>    <span class='hk'>def</span> _optimize_final_module(<span class='hb'>self</span>):</span>
+<span class="line" id="L132"><span class="ln">132</span>        <span class='hk'>for</span> fn <span class='hk'>in</span> <span class='hb'>self</span>._final_module.functions:</span>
+<span class="line" id="L133"><span class="ln">133</span>            <span class='hk'>if</span> <span class='hk'>not</span> fn.is_declaration <span class='hk'>and</span> fn.linkage == shared <span class='hk'>and</span> _OWN_KERNEL.match(fn.name):</span>
+<span class="line" id="L134"><span class="ln">134</span>                fn.linkage = <span class='hs'>&quot;</span><span class='hs'>internal</span><span class='hs'>&quot;</span></span>
+<span class="line" id="L135"><span class="ln">135</span>        <span class='hk'>return</span> original(<span class='hb'>self</span>)</span>
+<span class="line" id="L136"><span class="ln">136</span></span>
+<span class="line" id="L137"><span class="ln">137</span>    codegen.CPUCodeLibrary._optimize_final_module = _optimize_final_module</span>
+<span class="line" id="L138"><span class="ln">138</span></span>
+<span class="line" id="L139"><span class="ln">139</span></span>
+<span class="line" id="L140"><span class="ln">140</span><span class='hk'>if</span> HAVE_NUMBA <span class='hk'>and</span> <span class='hk'>not</span> os.environ.get(<span class='hs'>&quot;</span><span class='hs'>PYREC_SHARED_CALLEES</span><span class='hs'>&quot;</span>):</span>
+<span class="line" id="L141"><span class="ln">141</span>    <a href="#def-_private_callees" title="_private_callees in pyrec/support/accel.py">_private_callees</a>()</span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span></span>
+<span class="line" id="L144"><span class="ln">144</span><span class='hk'>def</span> njit(f=<span class='hk'>None</span>, **options):</span>
+<span class="line" id="L145"><span class="ln">145</span>    <span class='hs'>&quot;&quot;&quot;numba.njit with the options every kernel uses (no fastmath; cached on disk; errors as NumPy gives them,</span></span>
+<span class="line" id="L146"><span class="ln">146</span><span class='hs'>    so that a division by zero gives inf or NaN as in the Fortran); the function itself when Numba is missing.</span></span>
+<span class="line" id="L147"><span class="ln">147</span></span>
+<span class="line" id="L148"><span class="ln">148</span><span class='hs'>    Used bare (`@accel.njit`, `accel.njit(f)`) or with further options passed to numba.njit</span></span>
+<span class="line" id="L149"><span class="ln">149</span><span class='hs'>    (`@accel.njit(inline=&#x27;always&#x27;)`); an option given here overrides the common one of the same name.&quot;&quot;&quot;</span></span>
+<span class="line" id="L150"><span class="ln">150</span>    <span class='hk'>if</span> f <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L151"><span class="ln">151</span>        <span class='hk'>return</span> <span class='hk'>lambda</span> g: <a href="#def-njit" title="njit in pyrec/support/accel.py">njit</a>(g, **options)</span>
+<span class="line" id="L152"><span class="ln">152</span>    <span class='hk'>if</span> <span class='hk'>not</span> HAVE_NUMBA:</span>
+<span class="line" id="L153"><span class="ln">153</span>        <span class='hk'>return</span> f</span>
+<span class="line" id="L154"><span class="ln">154</span>    kwargs = <span class='hb'>dict</span>(cache=<span class='hk'>True</span>, fastmath=<span class='hk'>False</span>, error_model=<span class='hs'>&quot;</span><span class='hs'>numpy</span><span class='hs'>&quot;</span>, boundscheck=<span class='hk'>False</span>)</span>
+<span class="line" id="L155"><span class="ln">155</span>    kwargs.update(options)</span>
+<span class="line" id="L156"><span class="ln">156</span>    <span class='hk'>return</span> numba.njit(**kwargs)(f)</span>
+<span class="line" id="L157"><span class="ln">157</span></span>
+<span class="line" id="L158"><span class="ln">158</span></span>
+<span class="line" id="L159"><span class="ln">159</span><span class='hk'>def</span> njit_as(f, **names):</span>
+<span class="line" id="L160"><span class="ln">160</span>    <span class='hs'>&quot;&quot;&quot;f compiled as njit compiles it, with the global names given bound to other functions (the kernels of the</span></span>
+<span class="line" id="L161"><span class="ln">161</span><span class='hs'>    routines f calls), so that a routine&#x27;s plain body, which calls plain routines, is also its kernel&#x27;s source:</span></span>
+<span class="line" id="L162"><span class="ln">162</span><span class='hs'>    `_thdiff_nb = accel.njit_as(thdiff, ludcmp=_ludcmp_nb, lubksb=_lubksb_nb)`. The copy keeps f&#x27;s code, file, and</span></span>
+<span class="line" id="L163"><span class="ln">163</span><span class='hs'>    module (Numba&#x27;s disk cache finds its source), its name suffixed `_nb`. f itself when Numba is missing.&quot;&quot;&quot;</span></span>
+<span class="line" id="L164"><span class="ln">164</span>    <span class='hk'>if</span> <span class='hk'>not</span> HAVE_NUMBA:</span>
+<span class="line" id="L165"><span class="ln">165</span>        <span class='hk'>return</span> f</span>
+<span class="line" id="L166"><span class="ln">166</span>    g = <span class='hb'>dict</span>(f.__globals__)</span>
+<span class="line" id="L167"><span class="ln">167</span>    g.update(names)</span>
+<span class="line" id="L168"><span class="ln">168</span>    h = types.FunctionType(f.__code__, g, f.__name__, f.__defaults__, f.__closure__)</span>
+<span class="line" id="L169"><span class="ln">169</span>    h.__module__, h.__qualname__, h.__doc__ = f.__module__, f.__qualname__ + <span class='hs'>&quot;</span><span class='hs'>_nb</span><span class='hs'>&quot;</span>, f.__doc__</span>
+<span class="line" id="L170"><span class="ln">170</span>    <span class='hk'>return</span> <a href="#def-njit" title="njit in pyrec/support/accel.py">njit</a>(h)</span>
+<span class="line" id="L171"><span class="ln">171</span></span>
+<span class="line" id="L172"><span class="ln">172</span></span>
+<span class="line" id="L173"><span class="ln">173</span><span class='hk'>class</span> ArrayGroup:</span>
+<span class="line" id="L174"><span class="ln">174</span>    <span class='hs'>&quot;&quot;&quot;One object holding a group of module arrays, passed to the kernels as a single argument (a Numba structref,</span></span>
+<span class="line" id="L175"><span class="ln">175</span><span class='hs'>    proxy: the class made by structref.define_proxy), so that a call unboxes one argument instead of one per array.</span></span>
+<span class="line" id="L176"><span class="ln">176</span><span class='hs'>    The object holds the arrays themselves (the same memory as the modules&#x27; names), so a change made in place on</span></span>
+<span class="line" id="L177"><span class="ln">177</span><span class='hs'>    either side is seen by both. It is rebuilt when a module name is bound to another array (as a test may do):</span></span>
+<span class="line" id="L178"><span class="ln">178</span><span class='hs'>    get() compares, by identity, the arrays the getter returns now with those the object holds.</span></span>
+<span class="line" id="L179"><span class="ln">179</span></span>
+<span class="line" id="L180"><span class="ln">180</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L181"><span class="ln">181</span></span>
+<span class="line" id="L182"><span class="ln">182</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, proxy, getter, fixed=()):</span>
+<span class="line" id="L183"><span class="ln">183</span>        <span class='hs'>&quot;&quot;&quot;getter() returns the module arrays checked at each get(); fixed holds arrays no module name can rebind</span></span>
+<span class="line" id="L184"><span class="ln">184</span><span class='hs'>        (a file&#x27;s own work arrays), appended after them.&quot;&quot;&quot;</span></span>
+<span class="line" id="L185"><span class="ln">185</span>        <span class='hb'>self</span>.proxy, <span class='hb'>self</span>.getter, <span class='hb'>self</span>.fixed, <span class='hb'>self</span>.key, <span class='hb'>self</span>.obj = proxy, getter, <span class='hb'>tuple</span>(fixed), <span class='hk'>None</span>, <span class='hk'>None</span></span>
+<span class="line" id="L186"><span class="ln">186</span></span>
+<span class="line" id="L187"><span class="ln">187</span>    <span class='hk'>def</span> get(<span class='hb'>self</span>):</span>
+<span class="line" id="L188"><span class="ln">188</span>        arrays = <span class='hb'>self</span>.getter()</span>
+<span class="line" id="L189"><span class="ln">189</span>        <span class='hk'>if</span> <span class='hb'>self</span>.key <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>or</span> <span class='hk'>not</span> <span class='hb'>all</span>(<span class='hb'>map</span>(operator.is_, arrays, <span class='hb'>self</span>.key)):</span>
+<span class="line" id="L190"><span class="ln">190</span>            <span class='hb'>self</span>.key, <span class='hb'>self</span>.obj = arrays, <span class='hb'>self</span>.proxy(*arrays, *<span class='hb'>self</span>.fixed)</span>
+<span class="line" id="L191"><span class="ln">191</span>        <span class='hk'>return</span> <span class='hb'>self</span>.obj</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

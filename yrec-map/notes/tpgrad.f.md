@@ -126,6 +126,9 @@
 
     **Checked by running YREC** (Nov 10, 2026; a line added at each suspected path counted how often it was taken, the outputs otherwise unchanged): In `testsuite/Test_m1p0feh+0p0GS98_spot25_ZAMS` ($`1\,M_\odot`$, `SPOTF` = 0.25, `SPOTX` = 0.85, `LSDEPTH`), the derivatives were computed 974,865 times in spotted convective points, at $`\log T`$ = 3.64 to 6.57, with $`S`$ from 0.878 to 0.99982, so the condition held at every one. With the fix, $`\log L`$ moves by up to $`0.00055\,\mathrm{dex}`$ and $`\log T_\mathrm{eff}`$ by 0.000077 (at $`0.038\,\mathrm{Gyr}`$), against 0.000051 and 0.0000088 for a null change (nearly every opacity, all with $`3 \le \log T \le 9`$ and $`-6 \le \log\rho \le 9.75`$, times $`1 + 10^{-10}`$, on the same case); central $`\log T`$ by 0.000096 against 0.0000034, and central $`X`$ by 0.0000095 against 0.00000036; the track has 277 models in both, and ends at $`0.1598\,\mathrm{Gyr}`$ instead of 0.1596. The effect is 9 to 28 times the null change's, small in size, as expected of a change to the matrix alone. YREC's other spotted cases (`testsuite/Test_m0p1feh+0p0GS98_spot25_ZAMS` and `testsuite/Test_m0p3feh+0p0GS98_spot25_ZAMS`) were not run.
 
+    **Run again for the pull requests**, on another computer (OSC's Cardinal cluster, Dec 7–8, 2026): Alone on YREC 7be4133, the fix moves its spotted case by $`5.7\times10^{-4}\,\mathrm{dex}`$ in $`\log L`$, against a noise of $`6.4\times10^{-5}`$ there (above: $`5.5\times10^{-4}`$ against $`5.1\times10^{-5}`$); with the other fixes of the pull requests in, it moves the case by $`7.5\times10^{-5}\,\mathrm{dex}`$, against a noise of $`5.7\times10^{-4}`$ there.
+
+
 ### TPGRAD
 
 The Schwarzschild test and the temperature gradient: radiative, adiabatic (cores, overshoot), or from the mixing-length cubic, with the convective velocity and, on request, the gradient's derivatives.

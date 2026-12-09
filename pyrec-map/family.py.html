@@ -1,0 +1,237 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/family.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../logo.svg' alt=''><a href='../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ pyrec / family.py</span><a class='gl-link' href='../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-PlainFamilyWarning'>PlainFamilyWarning</a></li><li><a href='#def-Family'>Family</a></li><li><a href='#def-Family.__call__'>Family.__call__</a></li><li><a href='#def-Family.kernel_args'>Family.kernel_args</a></li><li><a href='#def-Family.chain_kernels'>Family.chain_kernels</a></li><li><a href='#def-Family.warn_if_plain'>Family.warn_if_plain</a></li><li><a href='#def-Family.__repr__'>Family.__repr__</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>family.py</h1>
+<p class='muted'>pyrec: 99 lines · 7 definitions</p>
+<pre class='doc'>The base of every family: compiled or plain, its kernel, and its chains.
+
+A family holds read-only data (tables) and caches it can rebuild, never the star&#x27;s state. Its hot path is a static
+method of the derived class, compiled by Numba when `is_compiled`; a plain-Python family works too, with a speed
+warning, and makes plain every compiled chain that would call it. (A compiled chain is a compiled loop that calls
+several families at each point, such as the solver&#x27;s loop over the shells calling eos, opacity, and convection.)
+
+How a compiled family plugs into a compiled chain is not settled beyond the hooks here, each marked INTERFACE POINT:
+the chains reach a family through generated source (pyrec.support.gen), and the base fixes only `kernel` (the
+compiled hot path, or None), `kernel_args()` (the read-only data the kernel takes as arguments, e.g. a named tuple of
+table arrays), and `chain_kernels()` (the kernels this family&#x27;s own chains call, so that the generated tree,
+scripts/compiled_tree.py&#x27;s map of what is compiled, can show what becomes plain when one family is plain).
+
+Classes
+-------
+Family : The base class of the eleven families.
+PlainFamilyWarning : The warning a plain family on a compiled chain gives.</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-PlainFamilyWarning'><h3><span class='kind'>class</span>PlainFamilyWarning</h3>
+<p class='muted'><a href='#L28-L29'>lines 28–29</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>A family without a compiled kernel: the chains that call it run plain (slow).</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-Family.warn_if_plain'>Family.warn_if_plain</a></li>
+<li><a href='../pyrec-map/support/gen.py.html#def-_warn_plain'>_warn_plain</a> <span class='muted'>(pyrec/support/gen.py)</span></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-Family'><h3><span class='kind'>class</span>Family</h3>
+<p class='muted'><a href='#L32-L99'>lines 32–99</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The base class of the families (eos, opacity, ..., rezoner).
+
+Attributes
+----------
+NAME : str
+    The family&#x27;s name (&#x27;eos&#x27;, &#x27;opacity&#x27;, ...), set by each base class.
+ROUTINES : tuple of str
+    The translated files whose behavior the default reproduces (the map
+    site&#x27;s family table).
+is_compiled : bool
+    Whether `kernel` is a compiled (Numba) function; default False.
+kernel : callable or None
+    The hot path, a static method of the derived class (compiled when
+    is_compiled). INTERFACE POINT: its calling convention inside chains
+    is not decided.
+
+Methods
+-------
+__call__ : The family&#x27;s computation, on arrays (each base class fixes the signature).
+kernel_args : The read-only data the kernel takes (INTERFACE POINT).
+chain_kernels : The other families&#x27; kernels this family&#x27;s chains call (INTERFACE POINT).
+warn_if_plain : Warn once when a plain family sits on a compiled chain.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-Family.__call__'><h3><span class='kind'>method</span>Family.__call__</h3>
+<p class='muted'><a href='#L63-L65'>lines 63–65</a></p>
+
+<details><summary>External calls (2)</summary><p><code>NotImplementedError</code>, <code>type</code></p></details>
+
+
+</section>
+<section class='def' id='def-Family.kernel_args'><h3><span class='kind'>method</span>Family.kernel_args</h3>
+<p class='muted'><a href='#L67-L77'>lines 67–77</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>INTERFACE POINT: the read-only arguments the kernel takes after the star&#x27;s arrays.
+
+Returns
+-------
+tuple
+    Tables and settings, as arrays or named tuples of arrays (no
+    structrefs, no jitclass: docs/speed.md, The compiled chains); empty by default.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-Family.chain_kernels'><h3><span class='kind'>method</span>Family.chain_kernels</h3>
+<p class='muted'><a href='#L79-L89'>lines 79–89</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>INTERFACE POINT: the kernels of other families this family&#x27;s chains call, by family name.
+
+Returns
+-------
+dict of str to callable or None
+    None for a family whose kernel is missing (the chain then runs
+    plain); empty for a family that calls no other.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-Family.warn_if_plain'><h3><span class='kind'>method</span>Family.warn_if_plain</h3>
+<p class='muted'><a href='#L91-L96'>lines 91–96</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Warn (once per class) that this family is plain Python, so its chains run slowly.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../pyrec-map/physics/atmosphere.py.html#def-Atmosphere._derivatives'>Atmosphere._derivatives</a>, <a href='../pyrec-map/physics/__init__.py.html#def-ConvectionBase.__call__'>ConvectionBase.__call__</a>, <a href='../pyrec-map/physics/__init__.py.html#def-EOSBase.__call__'>EOSBase.__call__</a>, <a href='../pyrec-map/physics/__init__.py.html#def-NetworkBase.__call__'>NetworkBase.__call__</a>, <a href='../pyrec-map/physics/__init__.py.html#def-OpacityBase.__call__'>OpacityBase.__call__</a></p>
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='#def-PlainFamilyWarning'>PlainFamilyWarning</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>type</code>, <code>warnings.warn</code></p></details>
+
+
+</section>
+<section class='def' id='def-Family.__repr__'><h3><span class='kind'>method</span>Family.__repr__</h3>
+<p class='muted'><a href='#L98-L99'>lines 98–99</a></p>
+
+<details><summary>External calls (1)</summary><p><code>type</code></p></details>
+
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;The base of every family: compiled or plain, its kernel, and its chains.</span></span>
+<span class="line" id="L2"><span class="ln">2</span></span>
+<span class="line" id="L3"><span class="ln">3</span><span class='hs'>A family holds read-only data (tables) and caches it can rebuild, never the star&#x27;s state. Its hot path is a static</span></span>
+<span class="line" id="L4"><span class="ln">4</span><span class='hs'>method of the derived class, compiled by Numba when `is_compiled`; a plain-Python family works too, with a speed</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>warning, and makes plain every compiled chain that would call it. (A compiled chain is a compiled loop that calls</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>several families at each point, such as the solver&#x27;s loop over the shells calling eos, opacity, and convection.)</span></span>
+<span class="line" id="L7"><span class="ln">7</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>How a compiled family plugs into a compiled chain is not settled beyond the hooks here, each marked INTERFACE POINT:</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>the chains reach a family through generated source (pyrec.support.gen), and the base fixes only `kernel` (the</span></span>
+<span class="line" id="L10"><span class="ln">10</span><span class='hs'>compiled hot path, or None), `kernel_args()` (the read-only data the kernel takes as arguments, e.g. a named tuple of</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>table arrays), and `chain_kernels()` (the kernels this family&#x27;s own chains call, so that the generated tree,</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>scripts/compiled_tree.py&#x27;s map of what is compiled, can show what becomes plain when one family is plain).</span></span>
+<span class="line" id="L13"><span class="ln">13</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>Classes</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>-------</span></span>
+<span class="line" id="L16"><span class="ln">16</span><span class='hs'>Family : The base class of the eleven families.</span></span>
+<span class="line" id="L17"><span class="ln">17</span><span class='hs'>PlainFamilyWarning : The warning a plain family on a compiled chain gives.</span></span>
+<span class="line" id="L18"><span class="ln">18</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L20"><span class="ln">20</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hk'>from</span> __future__ <span class='hk'>import</span> annotations</span>
+<span class="line" id="L22"><span class="ln">22</span></span>
+<span class="line" id="L23"><span class="ln">23</span><span class='hk'>import</span> warnings</span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hk'>from</span> collections.abc <span class='hk'>import</span> Callable</span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hk'>from</span> typing <span class='hk'>import</span> Any</span>
+<span class="line" id="L26"><span class="ln">26</span></span>
+<span class="line" id="L27"><span class="ln">27</span></span>
+<span class="line" id="L28"><span class="ln">28</span><span class='hk'>class</span> PlainFamilyWarning(UserWarning):</span>
+<span class="line" id="L29"><span class="ln">29</span>    <span class='hs'>&quot;&quot;&quot;A family without a compiled kernel: the chains that call it run plain (slow).&quot;&quot;&quot;</span></span>
+<span class="line" id="L30"><span class="ln">30</span></span>
+<span class="line" id="L31"><span class="ln">31</span></span>
+<span class="line" id="L32"><span class="ln">32</span><span class='hk'>class</span> Family:</span>
+<span class="line" id="L33"><span class="ln">33</span>    <span class='hs'>&quot;&quot;&quot;The base class of the families (eos, opacity, ..., rezoner).</span></span>
+<span class="line" id="L34"><span class="ln">34</span></span>
+<span class="line" id="L35"><span class="ln">35</span><span class='hs'>    Attributes</span></span>
+<span class="line" id="L36"><span class="ln">36</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hs'>    NAME : str</span></span>
+<span class="line" id="L38"><span class="ln">38</span><span class='hs'>        The family&#x27;s name (&#x27;eos&#x27;, &#x27;opacity&#x27;, ...), set by each base class.</span></span>
+<span class="line" id="L39"><span class="ln">39</span><span class='hs'>    ROUTINES : tuple of str</span></span>
+<span class="line" id="L40"><span class="ln">40</span><span class='hs'>        The translated files whose behavior the default reproduces (the map</span></span>
+<span class="line" id="L41"><span class="ln">41</span><span class='hs'>        site&#x27;s family table).</span></span>
+<span class="line" id="L42"><span class="ln">42</span><span class='hs'>    is_compiled : bool</span></span>
+<span class="line" id="L43"><span class="ln">43</span><span class='hs'>        Whether `kernel` is a compiled (Numba) function; default False.</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hs'>    kernel : callable or None</span></span>
+<span class="line" id="L45"><span class="ln">45</span><span class='hs'>        The hot path, a static method of the derived class (compiled when</span></span>
+<span class="line" id="L46"><span class="ln">46</span><span class='hs'>        is_compiled). INTERFACE POINT: its calling convention inside chains</span></span>
+<span class="line" id="L47"><span class="ln">47</span><span class='hs'>        is not decided.</span></span>
+<span class="line" id="L48"><span class="ln">48</span></span>
+<span class="line" id="L49"><span class="ln">49</span><span class='hs'>    Methods</span></span>
+<span class="line" id="L50"><span class="ln">50</span><span class='hs'>    -------</span></span>
+<span class="line" id="L51"><span class="ln">51</span><span class='hs'>    __call__ : The family&#x27;s computation, on arrays (each base class fixes the signature).</span></span>
+<span class="line" id="L52"><span class="ln">52</span><span class='hs'>    kernel_args : The read-only data the kernel takes (INTERFACE POINT).</span></span>
+<span class="line" id="L53"><span class="ln">53</span><span class='hs'>    chain_kernels : The other families&#x27; kernels this family&#x27;s chains call (INTERFACE POINT).</span></span>
+<span class="line" id="L54"><span class="ln">54</span><span class='hs'>    warn_if_plain : Warn once when a plain family sits on a compiled chain.</span></span>
+<span class="line" id="L55"><span class="ln">55</span></span>
+<span class="line" id="L56"><span class="ln">56</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L57"><span class="ln">57</span></span>
+<span class="line" id="L58"><span class="ln">58</span>    NAME = <span class='hs'>&#x27;</span><span class='hs'>&#x27;</span></span>
+<span class="line" id="L59"><span class="ln">59</span>    ROUTINES: <span class='hb'>tuple</span>[<span class='hb'>str</span>, ...] = ()</span>
+<span class="line" id="L60"><span class="ln">60</span>    is_compiled: <span class='hb'>bool</span> = <span class='hk'>False</span></span>
+<span class="line" id="L61"><span class="ln">61</span>    kernel: Callable | <span class='hk'>None</span> = <span class='hk'>None</span></span>
+<span class="line" id="L62"><span class="ln">62</span></span>
+<span class="line" id="L63"><span class="ln">63</span>    <span class='hk'>def</span> __call__(<span class='hb'>self</span>, *args, **kwargs):</span>
+<span class="line" id="L64"><span class="ln">64</span>        <span class='hk'>raise</span> NotImplementedError(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>{</span><span class='hb'>type</span>(<span class='hb'>self</span>).__name__<span class='hs'>}</span><span class='hs'>: the </span><span class='hs'>{</span><span class='hb'>self</span>.NAME<span class='hs'>}</span><span class='hs'> family</span><span class='hs'>&#x27;</span><span class='hs'>s __call__ </span><span class='hs'>&quot;</span></span>
+<span class="line" id="L65"><span class="ln">65</span>                                  <span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>(to wrap the translated </span><span class='hs'>{</span><span class='hs'>&#x27;</span><span class='hs'>, </span><span class='hs'>&#x27;</span>.join(<span class='hb'>self</span>.ROUTINES)<span class='hs'>}</span><span class='hs'>)</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L66"><span class="ln">66</span></span>
+<span class="line" id="L67"><span class="ln">67</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>[Any, ...]:</span>
+<span class="line" id="L68"><span class="ln">68</span>        <span class='hs'>&quot;&quot;&quot;INTERFACE POINT: the read-only arguments the kernel takes after the star&#x27;s arrays.</span></span>
+<span class="line" id="L69"><span class="ln">69</span></span>
+<span class="line" id="L70"><span class="ln">70</span><span class='hs'>        Returns</span></span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hs'>        -------</span></span>
+<span class="line" id="L72"><span class="ln">72</span><span class='hs'>        tuple</span></span>
+<span class="line" id="L73"><span class="ln">73</span><span class='hs'>            Tables and settings, as arrays or named tuples of arrays (no</span></span>
+<span class="line" id="L74"><span class="ln">74</span><span class='hs'>            structrefs, no jitclass: docs/speed.md, The compiled chains); empty by default.</span></span>
+<span class="line" id="L75"><span class="ln">75</span></span>
+<span class="line" id="L76"><span class="ln">76</span><span class='hs'>        &quot;&quot;&quot;</span></span>
+<span class="line" id="L77"><span class="ln">77</span>        <span class='hk'>return</span> ()</span>
+<span class="line" id="L78"><span class="ln">78</span></span>
+<span class="line" id="L79"><span class="ln">79</span>    <span class='hk'>def</span> chain_kernels(<span class='hb'>self</span>) -&gt; <span class='hb'>dict</span>[<span class='hb'>str</span>, Callable | <span class='hk'>None</span>]:</span>
+<span class="line" id="L80"><span class="ln">80</span>        <span class='hs'>&quot;&quot;&quot;INTERFACE POINT: the kernels of other families this family&#x27;s chains call, by family name.</span></span>
+<span class="line" id="L81"><span class="ln">81</span></span>
+<span class="line" id="L82"><span class="ln">82</span><span class='hs'>        Returns</span></span>
+<span class="line" id="L83"><span class="ln">83</span><span class='hs'>        -------</span></span>
+<span class="line" id="L84"><span class="ln">84</span><span class='hs'>        dict of str to callable or None</span></span>
+<span class="line" id="L85"><span class="ln">85</span><span class='hs'>            None for a family whose kernel is missing (the chain then runs</span></span>
+<span class="line" id="L86"><span class="ln">86</span><span class='hs'>            plain); empty for a family that calls no other.</span></span>
+<span class="line" id="L87"><span class="ln">87</span></span>
+<span class="line" id="L88"><span class="ln">88</span><span class='hs'>        &quot;&quot;&quot;</span></span>
+<span class="line" id="L89"><span class="ln">89</span>        <span class='hk'>return</span> {}</span>
+<span class="line" id="L90"><span class="ln">90</span></span>
+<span class="line" id="L91"><span class="ln">91</span>    <span class='hk'>def</span> warn_if_plain(<span class='hb'>self</span>) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L92"><span class="ln">92</span>        <span class='hs'>&quot;&quot;&quot;Warn (once per class) that this family is plain Python, so its chains run slowly.&quot;&quot;&quot;</span></span>
+<span class="line" id="L93"><span class="ln">93</span></span>
+<span class="line" id="L94"><span class="ln">94</span>        <span class='hk'>if</span> <span class='hk'>not</span> <span class='hb'>self</span>.is_compiled:</span>
+<span class="line" id="L95"><span class="ln">95</span>            warnings.warn(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>{</span><span class='hb'>type</span>(<span class='hb'>self</span>).__name__<span class='hs'>}</span><span class='hs'> (</span><span class='hs'>{</span><span class='hb'>self</span>.NAME<span class='hs'>}</span><span class='hs'>) is plain Python: the compiled chains that call it </span><span class='hs'>&quot;</span></span>
+<span class="line" id="L96"><span class="ln">96</span>                          <span class='hs'>&#x27;</span><span class='hs'>run plain (slow)</span><span class='hs'>&#x27;</span>, PlainFamilyWarning, stacklevel=<span class='hn'>2</span>)</span>
+<span class="line" id="L97"><span class="ln">97</span></span>
+<span class="line" id="L98"><span class="ln">98</span>    <span class='hk'>def</span> __repr__(<span class='hb'>self</span>) -&gt; <span class='hb'>str</span>:</span>
+<span class="line" id="L99"><span class="ln">99</span>        <span class='hk'>return</span> <span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>{</span><span class='hb'>type</span>(<span class='hb'>self</span>).__name__<span class='hs'>}</span><span class='hs'>(family=</span><span class='hs'>{</span><span class='hb'>self</span>.NAME<span class='hs'>!r}</span><span class='hs'>, compiled=</span><span class='hs'>{</span><span class='hb'>self</span>.is_compiled<span class='hs'>}</span><span class='hs'>)</span><span class='hs'>&quot;</span></span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

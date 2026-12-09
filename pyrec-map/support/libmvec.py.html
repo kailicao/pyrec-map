@@ -1,0 +1,233 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/support/libmvec.py · PyREC scaffolding (from YREC development, 7be4133)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 7be4133)</a><span class='muted'>/ pyrec / support/libmvec.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-_module_level_'>(module level)</a></li><li><a href='#def-_load'>_load</a></li><li><a href='#def-vector_loop'>vector_loop</a></li><li><a href='#def-_external'>_external</a></li><li><a href='#def-_vector_loop_py'>_vector_loop_py</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>support/libmvec.py</h1>
+<p class='muted'>pyrec: 126 lines · 4 definitions</p>
+<pre class='doc'>glibc&#x27;s vector math (libmvec), as gfortran -O3 calls it for vectorized loops; not a translation of a Fortran file.
+
+Where gfortran -O3 vectorizes a loop of EXP, LOG, LOG10, or ** on REAL*8 values, it calls glibc&#x27;s SIMD functions
+two values at a time (_ZGVbN2v_exp, _ZGVbN2v_log, _ZGVbN2v_log10, _ZGVbN2vv_pow), whose results can differ from the
+scalar exp, log, log10, and pow in the last bit; a loop&#x27;s odd last value (the vector body&#x27;s remainder) goes through
+the scalar function. pyrec calls the same functions there, so that such a loop agrees with the Fortran to the last
+bit (docs/conventions.md, Values). The SIMD lanes are computed independently, and the first lane comes in and goes
+out in xmm0 (and xmm1 for pow&#x27;s second operand), where a double does: each vector function is called through ctypes
+as a function of one double (two for pow). Numba compiles a call of a ctypes function, so a kernel may call these.
+
+HAVE_LIBMVEC is False when libmvec cannot be loaded; exp, log, log10, and pow are then the scalar functions of
+Python&#x27;s math module (which can differ from the Fortran in the last bit in those loops). glibc&#x27;s libmvec has
+_ZGVbN2v_log10 only from glibc 2.35 on (RHEL 9 has 2.34): Without it, gfortran&#x27;s -O3 code calls the scalar log10, and a
+loop holding a LOG10 is not vectorized at all, so its EXP is the scalar one too (rscale.o and zsulaol.o hold no libmvec
+symbol there). HAVE_LOG10 says whether the vector log10 exists; HAVE_LIBMVEC needs only exp, log, and pow; log10 is the
+scalar function without it, and vector_loop(..., log10=True), for a loop that calls LOG10, is then False.
+
+vector_loop(first, last, i) tells whether iteration i of a loop DO I = first, last (step 1 or -1) that gfortran
+vectorizes goes through the vector function: the pairs of iterations from the first do, and an odd last iteration
+does not (gfortran&#x27;s loop layout for two lanes, assumed; the tests show where it was checked).</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_module_level_'><h3><span class='kind'>module code</span>(module level)</h3>
+
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='#def-_vector_loop_py'>_vector_loop_py</a></li>
+</ul>
+<details><summary>External calls (2)</summary><p><code>ctypes.util.find_library</code>, <code>numba.njit</code></p></details>
+</section>
+<section class='def' id='def-_load'><h3><span class='kind'>function</span>_load</h3>
+<p class='muted'><a href='#L31-L40'>lines 31–40</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The ctypes function `name` of libmvec, taking `nargs` doubles and returning one; None without libmvec.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a> ×4</p>
+<details><summary>External calls (2)</summary><p><code>ctypes.CDLL</code>, <code>getattr</code></p></details>
+
+
+</section>
+<section class='def' id='def-vector_loop'><h3><span class='kind'>function</span>vector_loop</h3>
+<p class='muted'><a href='#L58-L63'>lines 58–63</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Whether iteration i of a vectorized loop DO I = first, last (step 1, or -1 when last &lt; first) goes through
+the vector function: all but an odd last iteration (two lanes). log10=True for a loop that calls LOG10, which
+gfortran vectorizes only where libmvec has log10 (HAVE_LOG10).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='../../pyrec-map/output.py.html#def-stitch'>stitch</a></p>
+<details><summary>External calls (1)</summary><p><code>abs</code> ×2</p></details>
+
+
+</section>
+<section class='def' id='def-_external'><h3><span class='kind'>function</span>_external</h3>
+<p class='muted'><a href='#L77-L90'>lines 77–90</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The four functions as Numba external functions, or None (no Numba, or no libmvec).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a></p>
+<details><summary>External calls (3)</summary><p><code>f64</code> ×4, <code>llvmlite.binding.load_library_permanently</code>, <code>numba.types.ExternalFunction</code> ×4</p></details>
+
+
+</section>
+<section class='def' id='def-_vector_loop_py'><h3><span class='kind'>function</span>_vector_loop_py</h3>
+<p class='muted'><a href='#L102-L119'>lines 102–119</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>vector_loop(first, last, i), for a kernel (the same layout: all but an odd last iteration, two lanes).
+
+Parameters
+----------
+first, last : int
+    The loop&#x27;s bounds, DO I = first, last (step 1, or -1 when last &lt; first).
+i : int
+    The iteration.
+
+Returns
+-------
+bool
+    Whether iteration i goes through the vector function (always False without libmvec in kernels).</pre></details>
+
+
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-_module_level_'>(module level)</a></li>
+</ul>
+<details><summary>External calls (1)</summary><p><code>abs</code> ×2</p></details>
+
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;glibc&#x27;s vector math (libmvec), as gfortran -O3 calls it for vectorized loops; not a translation of a Fortran file.</span></span>
+<span class="line" id="L2"><span class="ln">2</span></span>
+<span class="line" id="L3"><span class="ln">3</span><span class='hs'>Where gfortran -O3 vectorizes a loop of EXP, LOG, LOG10, or ** on REAL*8 values, it calls glibc&#x27;s SIMD functions</span></span>
+<span class="line" id="L4"><span class="ln">4</span><span class='hs'>two values at a time (_ZGVbN2v_exp, _ZGVbN2v_log, _ZGVbN2v_log10, _ZGVbN2vv_pow), whose results can differ from the</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>scalar exp, log, log10, and pow in the last bit; a loop&#x27;s odd last value (the vector body&#x27;s remainder) goes through</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>the scalar function. pyrec calls the same functions there, so that such a loop agrees with the Fortran to the last</span></span>
+<span class="line" id="L7"><span class="ln">7</span><span class='hs'>bit (docs/conventions.md, Values). The SIMD lanes are computed independently, and the first lane comes in and goes</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>out in xmm0 (and xmm1 for pow&#x27;s second operand), where a double does: each vector function is called through ctypes</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>as a function of one double (two for pow). Numba compiles a call of a ctypes function, so a kernel may call these.</span></span>
+<span class="line" id="L10"><span class="ln">10</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>HAVE_LIBMVEC is False when libmvec cannot be loaded; exp, log, log10, and pow are then the scalar functions of</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>Python&#x27;s math module (which can differ from the Fortran in the last bit in those loops). glibc&#x27;s libmvec has</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>_ZGVbN2v_log10 only from glibc 2.35 on (RHEL 9 has 2.34): Without it, gfortran&#x27;s -O3 code calls the scalar log10, and a</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>loop holding a LOG10 is not vectorized at all, so its EXP is the scalar one too (rscale.o and zsulaol.o hold no libmvec</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>symbol there). HAVE_LOG10 says whether the vector log10 exists; HAVE_LIBMVEC needs only exp, log, and pow; log10 is the</span></span>
+<span class="line" id="L16"><span class="ln">16</span><span class='hs'>scalar function without it, and vector_loop(..., log10=True), for a loop that calls LOG10, is then False.</span></span>
+<span class="line" id="L17"><span class="ln">17</span></span>
+<span class="line" id="L18"><span class="ln">18</span><span class='hs'>vector_loop(first, last, i) tells whether iteration i of a loop DO I = first, last (step 1 or -1) that gfortran</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>vectorizes goes through the vector function: the pairs of iterations from the first do, and an odd last iteration</span></span>
+<span class="line" id="L20"><span class="ln">20</span><span class='hs'>does not (gfortran&#x27;s loop layout for two lanes, assumed; the tests show where it was checked).</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L22"><span class="ln">22</span></span>
+<span class="line" id="L23"><span class="ln">23</span><span class='hk'>import</span> ctypes</span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hk'>import</span> ctypes.util</span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hk'>import</span> math</span>
+<span class="line" id="L26"><span class="ln">26</span></span>
+<span class="line" id="L27"><span class="ln">27</span></span>
+<span class="line" id="L28"><span class="ln">28</span>LIBNAME = ctypes.util.find_library(<span class='hs'>&quot;</span><span class='hs'>mvec</span><span class='hs'>&quot;</span>) <span class='hk'>or</span> <span class='hs'>&quot;</span><span class='hs'>libmvec.so.1</span><span class='hs'>&quot;</span>  <span class='hc'># looked up once (each lookup runs ldconfig: 1.5 ms)</span></span>
+<span class="line" id="L29"><span class="ln">29</span></span>
+<span class="line" id="L30"><span class="ln">30</span></span>
+<span class="line" id="L31"><span class="ln">31</span><span class='hk'>def</span> _load(name, nargs):</span>
+<span class="line" id="L32"><span class="ln">32</span>    <span class='hs'>&quot;&quot;&quot;The ctypes function `name` of libmvec, taking `nargs` doubles and returning one; None without libmvec.&quot;&quot;&quot;</span></span>
+<span class="line" id="L33"><span class="ln">33</span>    <span class='hk'>try</span>:</span>
+<span class="line" id="L34"><span class="ln">34</span>        lib = ctypes.CDLL(LIBNAME)</span>
+<span class="line" id="L35"><span class="ln">35</span>        f = <span class='hb'>getattr</span>(lib, name)</span>
+<span class="line" id="L36"><span class="ln">36</span>    <span class='hk'>except</span> (OSError, AttributeError):</span>
+<span class="line" id="L37"><span class="ln">37</span>        <span class='hk'>return</span> <span class='hk'>None</span></span>
+<span class="line" id="L38"><span class="ln">38</span>    f.argtypes = [ctypes.c_double] * nargs</span>
+<span class="line" id="L39"><span class="ln">39</span>    f.restype = ctypes.c_double</span>
+<span class="line" id="L40"><span class="ln">40</span>    <span class='hk'>return</span> f</span>
+<span class="line" id="L41"><span class="ln">41</span></span>
+<span class="line" id="L42"><span class="ln">42</span></span>
+<span class="line" id="L43"><span class="ln">43</span>_vexp = <a href="#def-_load" title="_load in pyrec/support/libmvec.py">_load</a>(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_exp</span><span class='hs'>&quot;</span>, <span class='hn'>1</span>)</span>
+<span class="line" id="L44"><span class="ln">44</span>_vlog = <a href="#def-_load" title="_load in pyrec/support/libmvec.py">_load</a>(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_log</span><span class='hs'>&quot;</span>, <span class='hn'>1</span>)</span>
+<span class="line" id="L45"><span class="ln">45</span>_vlog10 = <a href="#def-_load" title="_load in pyrec/support/libmvec.py">_load</a>(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_log10</span><span class='hs'>&quot;</span>, <span class='hn'>1</span>)</span>
+<span class="line" id="L46"><span class="ln">46</span>_vpow = <a href="#def-_load" title="_load in pyrec/support/libmvec.py">_load</a>(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2vv_pow</span><span class='hs'>&quot;</span>, <span class='hn'>2</span>)</span>
+<span class="line" id="L47"><span class="ln">47</span></span>
+<span class="line" id="L48"><span class="ln">48</span>HAVE_LIBMVEC = <span class='hk'>None</span> <span class='hk'>not</span> <span class='hk'>in</span> (_vexp, _vlog, _vpow)</span>
+<span class="line" id="L49"><span class="ln">49</span>HAVE_LOG10 = HAVE_LIBMVEC <span class='hk'>and</span> _vlog10 <span class='hk'>is</span> <span class='hk'>not</span> <span class='hk'>None</span>  <span class='hc'># glibc 2.35 or later</span></span>
+<span class="line" id="L50"><span class="ln">50</span></span>
+<span class="line" id="L51"><span class="ln">51</span><span class='hc'># The functions themselves (ctypes functions, which Numba also compiles), or the scalar fallbacks.</span></span>
+<span class="line" id="L52"><span class="ln">52</span>exp = _vexp <span class='hk'>if</span> HAVE_LIBMVEC <span class='hk'>else</span> math.exp</span>
+<span class="line" id="L53"><span class="ln">53</span>log = _vlog <span class='hk'>if</span> HAVE_LIBMVEC <span class='hk'>else</span> math.log</span>
+<span class="line" id="L54"><span class="ln">54</span>log10 = _vlog10 <span class='hk'>if</span> HAVE_LOG10 <span class='hk'>else</span> math.log10</span>
+<span class="line" id="L55"><span class="ln">55</span><span class='hb'>pow</span> = _vpow <span class='hk'>if</span> HAVE_LIBMVEC <span class='hk'>else</span> math.pow  <span class='hc'># noqa: A001  (the name gfortran&#x27;s code calls)</span></span>
+<span class="line" id="L56"><span class="ln">56</span></span>
+<span class="line" id="L57"><span class="ln">57</span></span>
+<span class="line" id="L58"><span class="ln">58</span><span class='hk'>def</span> vector_loop(first: <span class='hb'>int</span>, last: <span class='hb'>int</span>, i: <span class='hb'>int</span>, log10: <span class='hb'>bool</span> = <span class='hk'>False</span>) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L59"><span class="ln">59</span>    <span class='hs'>&quot;&quot;&quot;Whether iteration i of a vectorized loop DO I = first, last (step 1, or -1 when last &lt; first) goes through</span></span>
+<span class="line" id="L60"><span class="ln">60</span><span class='hs'>    the vector function: all but an odd last iteration (two lanes). log10=True for a loop that calls LOG10, which</span></span>
+<span class="line" id="L61"><span class="ln">61</span><span class='hs'>    gfortran vectorizes only where libmvec has log10 (HAVE_LOG10).&quot;&quot;&quot;</span></span>
+<span class="line" id="L62"><span class="ln">62</span>    n = <span class='hb'>abs</span>(last - first) + <span class='hn'>1</span></span>
+<span class="line" id="L63"><span class="ln">63</span>    <span class='hk'>return</span> HAVE_LIBMVEC <span class='hk'>and</span> (HAVE_LOG10 <span class='hk'>or</span> <span class='hk'>not</span> log10) <span class='hk'>and</span> <span class='hb'>abs</span>(i - first) &lt; <span class='hn'>2</span> * (n // <span class='hn'>2</span>)</span>
+<span class="line" id="L64"><span class="ln">64</span></span>
+<span class="line" id="L65"><span class="ln">65</span></span>
+<span class="line" id="L66"><span class="ln">66</span><span class='hc'># --- Inside Numba kernels ---------------------------------------------------------------------------------------------</span></span>
+<span class="line" id="L67"><span class="ln">67</span><span class='hc'># A kernel cannot cache a call of a ctypes function (Numba: &quot;Cannot cache compiled function ... as it uses dynamic</span></span>
+<span class="line" id="L68"><span class="ln">68</span><span class='hc'># globals&quot;), so kernels call the same libmvec symbols as external functions: llvmlite loads libmvec into the process</span></span>
+<span class="line" id="L69"><span class="ln">69</span><span class='hc'># once, and Numba links the symbol by name, which the disk cache keeps (NUMBA_CACHE_DIR). The calling convention is</span></span>
+<span class="line" id="L70"><span class="ln">70</span><span class='hc'># the ctypes one above (the first lane in xmm0, xmm1 for pow&#x27;s second operand), and the results are the same bits</span></span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hc'># (checked on 200,000 random arguments of exp and 50,000 of pow). Without Numba or libmvec, the names below are the</span></span>
+<span class="line" id="L72"><span class="ln">72</span><span class='hc'># scalar functions (math.exp, ...), compiled where Numba is present.</span></span>
+<span class="line" id="L73"><span class="ln">73</span><span class='hc'>#</span></span>
+<span class="line" id="L74"><span class="ln">74</span><span class='hc'># exp_nb, log_nb, log10_nb, pow_nb : the vector functions, one lane, callable from a kernel.</span></span>
+<span class="line" id="L75"><span class="ln">75</span><span class='hc'># vector_loop_nb : vector_loop as a kernel&#x27;s function.</span></span>
+<span class="line" id="L76"><span class="ln">76</span></span>
+<span class="line" id="L77"><span class="ln">77</span><span class='hk'>def</span> _external():</span>
+<span class="line" id="L78"><span class="ln">78</span>    <span class='hs'>&quot;&quot;&quot;The four functions as Numba external functions, or None (no Numba, or no libmvec).&quot;&quot;&quot;</span></span>
+<span class="line" id="L79"><span class="ln">79</span>    <span class='hk'>if</span> <span class='hk'>not</span> HAVE_LIBMVEC:</span>
+<span class="line" id="L80"><span class="ln">80</span>        <span class='hk'>return</span> <span class='hk'>None</span></span>
+<span class="line" id="L81"><span class="ln">81</span>    <span class='hk'>try</span>:</span>
+<span class="line" id="L82"><span class="ln">82</span>        <span class='hk'>import</span> llvmlite.binding <span class='hk'>as</span> llvm</span>
+<span class="line" id="L83"><span class="ln">83</span>        <span class='hk'>from</span> numba <span class='hk'>import</span> types</span>
+<span class="line" id="L84"><span class="ln">84</span>    <span class='hk'>except</span> ImportError:</span>
+<span class="line" id="L85"><span class="ln">85</span>        <span class='hk'>return</span> <span class='hk'>None</span></span>
+<span class="line" id="L86"><span class="ln">86</span>    llvm.load_library_permanently(LIBNAME)</span>
+<span class="line" id="L87"><span class="ln">87</span>    f64 = types.float64</span>
+<span class="line" id="L88"><span class="ln">88</span>    <span class='hk'>return</span> (types.ExternalFunction(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_exp</span><span class='hs'>&quot;</span>, f64(f64)), types.ExternalFunction(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_log</span><span class='hs'>&quot;</span>, f64(f64)),</span>
+<span class="line" id="L89"><span class="ln">89</span>            types.ExternalFunction(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2v_log10</span><span class='hs'>&quot;</span>, f64(f64)) <span class='hk'>if</span> HAVE_LOG10 <span class='hk'>else</span> math.log10,</span>
+<span class="line" id="L90"><span class="ln">90</span>            types.ExternalFunction(<span class='hs'>&quot;</span><span class='hs'>_ZGVbN2vv_pow</span><span class='hs'>&quot;</span>, f64(f64, f64)))</span>
+<span class="line" id="L91"><span class="ln">91</span></span>
+<span class="line" id="L92"><span class="ln">92</span></span>
+<span class="line" id="L93"><span class="ln">93</span>_EXT = <a href="#def-_external" title="_external in pyrec/support/libmvec.py">_external</a>()</span>
+<span class="line" id="L94"><span class="ln">94</span><span class='hk'>if</span> _EXT <span class='hk'>is</span> <span class='hk'>not</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L95"><span class="ln">95</span>    exp_nb, log_nb, log10_nb, pow_nb = _EXT</span>
+<span class="line" id="L96"><span class="ln">96</span><span class='hk'>else</span>:</span>
+<span class="line" id="L97"><span class="ln">97</span>    exp_nb, log_nb, log10_nb, pow_nb = math.exp, math.log, math.log10, math.pow</span>
+<span class="line" id="L98"><span class="ln">98</span></span>
+<span class="line" id="L99"><span class="ln">99</span>_HAVE_LIBMVEC_NB = _EXT <span class='hk'>is</span> <span class='hk'>not</span> <span class='hk'>None</span>  <span class='hc'># A fact of the machine, read once (not a run-time setting).</span></span>
+<span class="line" id="L100"><span class="ln">100</span></span>
+<span class="line" id="L101"><span class="ln">101</span></span>
+<span class="line" id="L102"><span class="ln">102</span><span class='hk'>def</span> _vector_loop_py(first: <span class='hb'>int</span>, last: <span class='hb'>int</span>, i: <span class='hb'>int</span>) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L103"><span class="ln">103</span>    <span class='hs'>&quot;&quot;&quot;vector_loop(first, last, i), for a kernel (the same layout: all but an odd last iteration, two lanes).</span></span>
+<span class="line" id="L104"><span class="ln">104</span></span>
+<span class="line" id="L105"><span class="ln">105</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L106"><span class="ln">106</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L107"><span class="ln">107</span><span class='hs'>    first, last : int</span></span>
+<span class="line" id="L108"><span class="ln">108</span><span class='hs'>        The loop&#x27;s bounds, DO I = first, last (step 1, or -1 when last &lt; first).</span></span>
+<span class="line" id="L109"><span class="ln">109</span><span class='hs'>    i : int</span></span>
+<span class="line" id="L110"><span class="ln">110</span><span class='hs'>        The iteration.</span></span>
+<span class="line" id="L111"><span class="ln">111</span></span>
+<span class="line" id="L112"><span class="ln">112</span><span class='hs'>    Returns</span></span>
+<span class="line" id="L113"><span class="ln">113</span><span class='hs'>    -------</span></span>
+<span class="line" id="L114"><span class="ln">114</span><span class='hs'>    bool</span></span>
+<span class="line" id="L115"><span class="ln">115</span><span class='hs'>        Whether iteration i goes through the vector function (always False without libmvec in kernels).</span></span>
+<span class="line" id="L116"><span class="ln">116</span></span>
+<span class="line" id="L117"><span class="ln">117</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L118"><span class="ln">118</span>    n = <span class='hb'>abs</span>(last - first) + <span class='hn'>1</span></span>
+<span class="line" id="L119"><span class="ln">119</span>    <span class='hk'>return</span> _HAVE_LIBMVEC_NB <span class='hk'>and</span> <span class='hb'>abs</span>(i - first) &lt; <span class='hn'>2</span> * (n // <span class='hn'>2</span>)</span>
+<span class="line" id="L120"><span class="ln">120</span></span>
+<span class="line" id="L121"><span class="ln">121</span></span>
+<span class="line" id="L122"><span class="ln">122</span><span class='hk'>try</span>:</span>
+<span class="line" id="L123"><span class="ln">123</span>    <span class='hk'>import</span> numba <span class='hk'>as</span> _numba</span>
+<span class="line" id="L124"><span class="ln">124</span>    vector_loop_nb = _numba.njit(cache=<span class='hk'>True</span>)(_vector_loop_py)</span>
+<span class="line" id="L125"><span class="ln">125</span><span class='hk'>except</span> ImportError:</span>
+<span class="line" id="L126"><span class="ln">126</span>    vector_loop_nb = _vector_loop_py</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>
