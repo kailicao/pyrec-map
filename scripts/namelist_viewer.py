@@ -8,7 +8,7 @@ import difflib, html, re, sys
 from pathlib import Path
 
 GH = "https://github.com/yreclab/yrec/blob/{ref}/{path}"
-TITLE = "PyREC scaffolding (from YREC development, 7be4133)"
+TITLE = "PyREC scaffolding (from YREC development, 9568e13)"
 esc = html.escape
 
 

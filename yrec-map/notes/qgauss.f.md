@@ -13,5 +13,3 @@
 \int_0^B f\,d\theta \approx x_r \sum_{j=1}^{5} w_j\left[f(x_m + x_r\xi_j) + f(x_m - x_r\xi_j)\right],
 ```
 applied to $`g\,s`$, $`s/g`$ and $`s`$.
-
-**Changed since `rp_1`.** Declarations only: `JSON` from `DIMENSIONS_MOD`, `IMPLICIT NONE` (the unused `/CONST1/` and `/CONST2/` dropped).

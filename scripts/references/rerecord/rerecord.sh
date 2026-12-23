@@ -37,9 +37,9 @@ fi
 say "tree: $(ls $Y/src/*.f | wc -l) sources; main.f has NCUTMX: $(grep -c NCUTMX $Y/src/main.f)"
 mkdir -p $B/f2py
 # The objects, once (build_f2py.sh builds BUILD/f2py/obj from YREC's src/ when it is missing), then every extension.
-first=$(ls $FROM/f2py | grep -v '^obj$\|^parse$' | head -1)
+first=$(ls $FROM/f2py | grep -v '^obj$\|^parse$\|^build-.*\.log$' | head -1)
 ls $B/f2py/$first/${first}_f2py.*.so > /dev/null 2>&1 || bash $P/pyrec/scripts/build_f2py.sh $first > $B/f2py/build-$first.log 2>&1; say "objects and $first: exit $?"
-for s in $(ls $FROM/f2py | grep -v '^obj$\|^parse$'); do
+for s in $(ls $FROM/f2py | grep -v '^obj$\|^parse$\|^build-.*\.log$'); do
   ls $B/f2py/$s/${s}_f2py.*.so > /dev/null 2>&1 && continue   # built (sig.pyf comes before meson)
   ( $JS bash $P/pyrec/scripts/build_f2py.sh $s > $B/f2py/build-$s.log 2>&1 || echo "f2py $s failed" ) &
   sleep 0.2

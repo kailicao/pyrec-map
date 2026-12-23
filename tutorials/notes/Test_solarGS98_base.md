@@ -137,4 +137,4 @@ tu.plot_vs_age(track, ['pp_neut', 'Be7_neut', 'B8_neut', 'Cl_snu', 'Ga_snu'])
 
 Vary `CMIXLA` by $`\pm 0.1`$ and see how far `LogR_rsun` at 4.568 Gyr leaves 0: why a solar model must be calibrated.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.
+A setting becomes a grid axis when its values are given as a list one level deeper than the setting: a per-kind-card setting, already a list, as a list of lists (`convection: {mixing_length: [[1.6, 1.6], [1.8, 1.8]]}`), and a member under `unmapped` as `{axis: [...]}`, its name in lower case (`unmapped: {s0_1_1: {axis: [4.01e-22, 4.09e-22]}}`). `pyrec.run` then runs one model per value. The exercises use YREC's names; the schema in `pyrec/config.py` gives each setting's YAML key beside its YREC name (`CMIXLA` is `convection.mixing_length`), and a member the schema does not map goes under `unmapped`.

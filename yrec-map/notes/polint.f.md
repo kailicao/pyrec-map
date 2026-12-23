@@ -15,7 +15,3 @@ and the path through it that stays closest to the centre adds one correction per
 
 Two equal abscissas ($`|x_i - x_{i+j}| \lt{} 10^{-20}`$) stop the run (`STOP 1`) with a message to the terminal and to `ISHORT` giving the two abscissas, $`x`$ and `N`.
 
-**Changed since `rp_1`.** Declarations only: `IMPLICIT NONE`.
-
-**Changed since `a8a5950`.** The stop on two equal abscissas now writes a message with the values to the terminal and to the `.short` file (the routine now uses `IOUNITS_MOD`), and exits with status 1, the code for run-time errors, instead of a bare `STOP` (`KNOWN_ISSUES.md`, issue 38). This settles former question 1 (a stop without a message), which is removed.
-

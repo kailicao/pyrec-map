@@ -1,0 +1,740 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/physics/aesopus.py · PyREC scaffolding (from YREC development, 9568e13)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 9568e13)</a><span class='muted'>/ pyrec / physics/aesopus.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-AesopusTable'>AesopusTable</a></li><li><a href='#def-AesopusTable.save'>AesopusTable.save</a></li><li><a href='#def-AesopusTable.load'>AesopusTable.load</a></li><li><a href='#def-AesopusTable.per_z'>AesopusTable.per_z</a></li><li><a href='#def-read_h5'>read_h5</a></li><li><a href='#def-composition_factors'>composition_factors</a></li><li><a href='#def-_factors'>_factors</a></li><li><a href='#def-_linear'>_linear</a></li><li><a href='#def-_linear_row'>_linear_row</a></li><li><a href='#def-_bracket'>_bracket</a></li><li><a href='#def-_d3'>_d3</a></li><li><a href='#def-_slope'>_slope</a></li><li><a href='#def-_hermite'>_hermite</a></li><li><a href='#def-_in_t'>_in_t</a></li><li><a href='#def-_plane'>_plane</a></li><li><a href='#def-_one_z'>_one_z</a></li><li><a href='#def-evaluate'>evaluate</a></li><li><a href='#def-_combine'>_combine</a></li><li><a href='#def-AesopusOpacity'>AesopusOpacity</a></li><li><a href='#def-AesopusOpacity.__init__'>AesopusOpacity.__init__</a></li><li><a href='#def-AesopusOpacity._ramp'>AesopusOpacity._ramp</a></li><li><a href='#def-AesopusOpacity.point'>AesopusOpacity.point</a></li><li><a href='#def-AesopusOpacity.kernel_args'>AesopusOpacity.kernel_args</a></li><li><a href='#def-AesopusOpacity.kernel_args_out'>AesopusOpacity.kernel_args_out</a></li><li><a href='#def-AesopusOpacity.plain'>AesopusOpacity.plain</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>physics/aesopus.py</h1>
+<p class='muted'>pyrec: 413 lines · 25 definitions</p>
+<pre class='doc'>ÆSOPUS low-temperature opacities as an opacity family: the tables in the layout MESA reads (its `kap` module&#x27;s
+AESOPUS files, HDF5), over seven dimensions (log T, log R, X, Z, and three factors for C, N, and O), in place of
+YREC&#x27;s molecular tables (Ferguson et al. 2005, YREC&#x27;s ALEX06) below YREC&#x27;s own ramp to the interior tables.
+
+The layout and the composition factors follow MESA&#x27;s reader (`kap/private/kap_aesopus.f90`, read on MESA&#x27;s main
+branch on Dec 16, 2026, and checked against r26.04.1 and its `AESOPUS_AGSS09.h5` on Dec 17, 2026):
+
+- the file&#x27;s root holds `logTs`, `logRs`, `Zs`, and the scalars `fCO_ref`, `fC_ref`, `fN_ref` (and `Zsun`, unused);
+- one group per Z, named by Z in Fortran&#x27;s F8.6 (`0.020000`), holds `Xs`, `fCOs`, `fCs`, `fNs`, and `kap`, log10
+  kappa indexed (fN, fC, fCO, X, logR, logT) in Fortran&#x27;s order (h5py&#x27;s shape is the reverse; both are taken); each
+  Z has its own fCO, fC, and fN axes (MESA&#x27;s AGSS09 file: the same sizes, other values), and each table is
+  interpolated on its own, as MESA&#x27;s reader does;
+- log R = log rho - 3 log T + 18;
+- fCO = log10(X_C / X_O) - fCO_ref, fC = log10(X_C / Z) - fC_ref, fN = log10(X_N / Z) - fN_ref, with Z the table&#x27;s
+  (MESA&#x27;s code; its comments give log10 X_C and log10 X_N without the Z), and here X_C = C12 + C13, X_N = N14 + N15,
+  X_O = O16 + O17 + O18 from the point&#x27;s composition.
+
+Interpolation: linear in X, fCO, fC, and fN, clipped at each axis&#x27;s ends (as MESA); in log R and log T, cubic (a
+local cubic Hermite, its slopes from three points, C1 and exact on quadratics; MESA builds a bicubic spline) or
+linear (`interpolation=&#x27;linear&#x27;`); in log Z, linear between the two tables around Z, clipped at the ends (MESA
+combines three tables). A point outside the table&#x27;s log R or log T takes YREC&#x27;s opacity. The table is read at the
+point&#x27;s Z; MESA&#x27;s kap reads it at its control Zbase instead, whatever the point&#x27;s Z.
+
+On MESA&#x27;s own `AESOPUS_AGSS09.h5` (r26.04.1), at a table&#x27;s Z and X, the reference C, N, O, and nodes of log R and
+log T, the values are MESA&#x27;s kap_get&#x27;s to the file&#x27;s float32 precision (`tests/test_mesa_families.py`); between the
+nodes the two interpolations differ by up to about 0.006 dex in log R and log T, and by about 0.01 dex between the
+Z tables (Dec 17, 2026).
+
+Classes
+-------
+AesopusTable : The tables as arrays (read from MESA&#x27;s HDF5 with `read_h5`, or from NPY files with `load`; `save`).
+AesopusOpacity : The family: YREC&#x27;s opacity with the ÆSOPUS table below YREC&#x27;s ramp to the interior tables.
+
+Functions
+---------
+read_h5 : An AesopusTable from a MESA AESOPUS file.
+composition_factors : fCO, fC, fN of a composition at a table&#x27;s Z.
+evaluate : The table&#x27;s log10 kappa and its derivatives in log R and log T at one point (compiled).</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-AesopusTable'><h3><span class='kind'>class</span>AesopusTable</h3>
+<p class='muted'><a href='#L57-L91'>lines 57–91</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The tables, every Z on the same X, log R, and log T, each Z on its own fCO, fC, and fN axes.
+
+f_co, f_c, f_n have shape (nZ, nCO), (nZ, nC), (nZ, nN) (`per_z` makes them so from one axis for every Z); kap is
+log10 kappa (cm^2 g^-1), shape (nZ, nN, nC, nCO, nX, nR, nT); refs is (fCO_ref, fC_ref, fN_ref).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.__init__'>AesopusOpacity.__init__</a> ×2, <a href='#def-read_h5'>read_h5</a></p>
+<p><strong>Passed as a value by</strong></p><ul class='calls'>
+<li><a href='#def-AesopusOpacity.__init__'>AesopusOpacity.__init__</a></li>
+</ul>
+
+
+</section>
+<section class='def' id='def-AesopusTable.save'><h3><span class='kind'>method</span>AesopusTable.save</h3>
+<p class='muted'><a href='#L74-L80'>lines 74–80</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>One NPY file per field in `folder` (a family loads its own NPY tables).</pre></details>
+
+
+<details><summary>External calls (5)</summary><p><code>folder.mkdir</code>, <code>numpy.ascontiguousarray</code>, <code>numpy.save</code>, <code>pathlib.Path</code>, <code>zip</code></p></details>
+
+
+</section>
+<section class='def' id='def-AesopusTable.load'><h3><span class='kind'>method</span>AesopusTable.load</h3>
+<p class='muted'><a href='#L83-L85'>lines 83–85</a></p>
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.__init__'>AesopusOpacity.__init__</a></p>
+<details><summary>External calls (3)</summary><p><code>cls</code>, <code>numpy.load</code>, <code>pathlib.Path</code></p></details>
+
+
+</section>
+<section class='def' id='def-AesopusTable.per_z'><h3><span class='kind'>method</span>AesopusTable.per_z</h3>
+<p class='muted'><a href='#L87-L91'>lines 87–91</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The table with fCO, fC, fN axes per Z: an axis given once (1-D) repeated for every Z.</pre></details>
+
+
+<details><summary>External calls (7)</summary><p><code>dict</code>, <code>len</code>, <code>numpy.asarray</code>, <code>numpy.ndim</code>, <code>numpy.tile</code>, <code>self._replace</code>, <code>zip</code></p></details>
+
+
+</section>
+<section class='def' id='def-read_h5'><h3><span class='kind'>function</span>read_h5</h3>
+<p class='muted'><a href='#L94-L128'>lines 94–128</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>An AesopusTable from a MESA AESOPUS file (layout: the module&#x27;s docstring; needs h5py).
+
+Raises
+------
+ValueError
+    When the Z groups differ in their X axis or in the sizes of their f axes, or kap&#x27;s shape matches neither index
+    order.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.__init__'>AesopusOpacity.__init__</a></p>
+<details><summary>External calls (16)</summary><p><code>ValueError</code> ×2, <code>any</code>, <code>f_axes.append</code>, <code>float</code>, <code>h5py.File</code>, <code>kap.transpose</code>, <code>kaps.append</code>, <code>len</code> ×6, <code>numpy.array</code>, <code>numpy.array_equal</code>, <code>numpy.asarray</code> ×6, <code>numpy.ascontiguousarray</code>, <code>numpy.stack</code> ×2, <code>range</code>, <code>tuple</code>, <code>zip</code></p></details>
+
+
+</section>
+<section class='def' id='def-composition_factors'><h3><span class='kind'>function</span>composition_factors</h3>
+<p class='muted'><a href='#L131-L133'>lines 131–133</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>fCO, fC, fN of a composition (HCOMP&#x27;s layout) at a table&#x27;s Z (the module&#x27;s docstring).</pre></details>
+
+
+<details><summary>External calls (2)</summary><p><code>float</code>, <code>numpy.asarray</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_factors' title='_factors in pyrec/physics/aesopus.py'>_factors</a><a class='at' href='#L133' title='the call, line 133'>133</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_factors'><h3><span class='kind'>function</span>_factors</h3>
+<p class='muted'><a href='#L137-L141'>lines 137–141</a></p>
+
+<p><strong>Called by</strong> <a href='#def-_one_z'>_one_z</a>, <a href='#def-composition_factors'>composition_factors</a></p>
+<details><summary>External calls (2)</summary><p><code>max</code> ×3, <code>numpy.log10</code> ×3</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L136' title='the call, line 136'>136</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_linear'><h3><span class='kind'>function</span>_linear</h3>
+<p class='muted'><a href='#L145-L155'>lines 145–155</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>(i, w): v between axis[i] and axis[i + 1] with weight w on axis[i + 1], clipped to the ends.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_one_z'>_one_z</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L144' title='the call, line 144'>144</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_linear_row'><h3><span class='kind'>function</span>_linear_row</h3>
+<p class='muted'><a href='#L159-L169'>lines 159–169</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>_linear on row k of a 2-D array of axes (a Z&#x27;s own f axis).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_one_z'>_one_z</a> ×3</p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L158' title='the call, line 158'>158</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_bracket'><h3><span class='kind'>function</span>_bracket</h3>
+<p class='muted'><a href='#L173-L181'>lines 173–181</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The interval i of v (axis[i] &lt;= v &lt;= axis[i + 1]), or -1 outside the axis.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-evaluate'>evaluate</a> ×2</p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L172' title='the call, line 172'>172</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_d3'><h3><span class='kind'>function</span>_d3</h3>
+<p class='muted'><a href='#L185-L188'>lines 185–188</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>d/dx at x of the parabola through three points.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_plane'>_plane</a> ×8, <a href='#def-_slope'>_slope</a></p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L184' title='the call, line 184'>184</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_slope'><h3><span class='kind'>function</span>_slope</h3>
+<p class='muted'><a href='#L192-L198'>lines 192–198</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>df/dx at node j of f on axis: three points inside (exact on quadratics), one-sided three at the ends.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_in_t'>_in_t</a> ×2</p>
+<details><summary>External calls (2)</summary><p><code>max</code>, <code>min</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L191' title='the call, line 191'>191</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L198' title='the call, line 198'>198</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_hermite'><h3><span class='kind'>function</span>_hermite</h3>
+<p class='muted'><a href='#L202-L210'>lines 202–210</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The cubic Hermite through (x0, f0, s0), (x1, f1, s1) at v: (f, df/dx).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_in_t'>_in_t</a>, <a href='#def-_plane'>_plane</a> ×2</p>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L201' title='the call, line 201'>201</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_in_t'><h3><span class='kind'>function</span>_in_t</h3>
+<p class='muted'><a href='#L214-L218'>lines 214–218</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The cubic Hermite in log T along log R&#x27;s node k: (log10 kappa, d/dlogT).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_plane'>_plane</a> ×4</p>
+<details open><summary>Flowchart of its calls, in order (4)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L213' title='the call, line 213'>213</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_hermite' title='_hermite in pyrec/physics/aesopus.py'>_hermite</a><a class='at' href='#L217' title='the call, line 217'>217</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_slope' title='_slope in pyrec/physics/aesopus.py'>_slope</a><a class='at' href='#L217' title='the call, line 217'>217</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_slope' title='_slope in pyrec/physics/aesopus.py'>_slope</a><a class='at' href='#L218' title='the call, line 218'>218</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_plane'><h3><span class='kind'>function</span>_plane</h3>
+<p class='muted'><a href='#L222-L264'>lines 222–264</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>log10 kappa and its derivatives in log R and log T on one (log R, log T) plane (kap2[R, T]), in the cell
+(ir, it): bilinear, or the cubic Hermite in log T at log R&#x27;s nodes ir - 1 .. ir + 2 (those inside), then in log R
+through them (the log-T derivative likewise).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_one_z'>_one_z</a></p>
+<details open><summary>Flowchart of its calls, in order (15)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L221' title='the call, line 221'>221</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_in_t' title='_in_t in pyrec/physics/aesopus.py'>_in_t</a><a class='at' href='#L235' title='the call, line 235'>235</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_in_t' title='_in_t in pyrec/physics/aesopus.py'>_in_t</a><a class='at' href='#L236' title='the call, line 236'>236</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_in_t' title='_in_t in pyrec/physics/aesopus.py'>_in_t</a><a class='at' href='#L245' title='the call, line 245'>245</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_in_t' title='_in_t in pyrec/physics/aesopus.py'>_in_t</a><a class='at' href='#L248' title='the call, line 248'>248</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L251' title='the call, line 251'>251</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L252' title='the call, line 252'>252</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L254' title='the call, line 254'>254</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L255' title='the call, line 255'>255</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L257' title='the call, line 257'>257</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L258' title='the call, line 258'>258</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L260' title='the call, line 260'>260</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_d3' title='_d3 in pyrec/physics/aesopus.py'>_d3</a><a class='at' href='#L261' title='the call, line 261'>261</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_hermite' title='_hermite in pyrec/physics/aesopus.py'>_hermite</a><a class='at' href='#L262' title='the call, line 262'>262</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_hermite' title='_hermite in pyrec/physics/aesopus.py'>_hermite</a><a class='at' href='#L263' title='the call, line 263'>263</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_one_z'><h3><span class='kind'>function</span>_one_z</h3>
+<p class='muted'><a href='#L268-L302'>lines 268–302</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>log10 kappa, d/dlogR, d/dlogT on the table of Z = t.z[iz], linear over X and over that table&#x27;s own fCO, fC,
+fN.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-evaluate'>evaluate</a> ×4</p>
+<details><summary>External calls (1)</summary><p><code>range</code> ×4</p></details>
+<details open><summary>Flowchart of its calls, in order (7)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L267' title='the call, line 267'>267</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_factors' title='_factors in pyrec/physics/aesopus.py'>_factors</a><a class='at' href='#L272' title='the call, line 272'>272</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_linear' title='_linear in pyrec/physics/aesopus.py'>_linear</a><a class='at' href='#L273' title='the call, line 273'>273</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_linear_row' title='_linear_row in pyrec/physics/aesopus.py'>_linear_row</a><a class='at' href='#L274' title='the call, line 274'>274</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_linear_row' title='_linear_row in pyrec/physics/aesopus.py'>_linear_row</a><a class='at' href='#L275' title='the call, line 275'>275</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_linear_row' title='_linear_row in pyrec/physics/aesopus.py'>_linear_row</a><a class='at' href='#L276' title='the call, line 276'>276</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_plane' title='_plane in pyrec/physics/aesopus.py'>_plane</a><a class='at' href='#L297' title='the call, line 297'>297</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-evaluate'><h3><span class='kind'>function</span>evaluate</h3>
+<p class='muted'><a href='#L306-L328'>lines 306–328</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The table&#x27;s (log10 kappa, dlogkappa/dlogR, dlogkappa/dlogT, inside) at one point; inside is False (and the
+rest 0) when log R or log T is outside the table.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.plain'>AesopusOpacity.plain</a>, <a href='#def-AesopusOpacity.point'>AesopusOpacity.point</a></p>
+<details><summary>External calls (1)</summary><p><code>numpy.log10</code> ×4</p></details>
+<details open><summary>Flowchart of its calls, in order (7)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L305' title='the call, line 305'>305</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_bracket' title='_bracket in pyrec/physics/aesopus.py'>_bracket</a><a class='at' href='#L311' title='the call, line 311'>311</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_bracket' title='_bracket in pyrec/physics/aesopus.py'>_bracket</a><a class='at' href='#L312' title='the call, line 312'>312</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_one_z' title='_one_z in pyrec/physics/aesopus.py'>_one_z</a><a class='at' href='#L317' title='the call, line 317'>317</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_one_z' title='_one_z in pyrec/physics/aesopus.py'>_one_z</a><a class='at' href='#L320' title='the call, line 320'>320</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_one_z' title='_one_z in pyrec/physics/aesopus.py'>_one_z</a><a class='at' href='#L326' title='the call, line 326'>326</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_one_z' title='_one_z in pyrec/physics/aesopus.py'>_one_z</a><a class='at' href='#L327' title='the call, line 327'>327</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_combine'><h3><span class='kind'>function</span>_combine</h3>
+<p class='muted'><a href='#L332-L346'>lines 332–346</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The family&#x27;s result from the table&#x27;s and YREC&#x27;s: the table below t_low, YREC&#x27;s above t_high, between YREC&#x27;s
+own ramp (getopac&#x27;s GETOPAC_RAMP: kappa and its derivatives weighted linearly in log T, the weight
+(log T - t_low) / (t_high - t_low) on YREC&#x27;s); YREC&#x27;s where the table does not reach.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.plain'>AesopusOpacity.plain</a>, <a href='#def-AesopusOpacity.point'>AesopusOpacity.point</a></p>
+<details><summary>External calls (1)</summary><p><code>numpy.log10</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L331' title='the call, line 331'>331</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-AesopusOpacity'><h3><span class='kind'>class</span>AesopusOpacity</h3>
+<p class='muted'><a href='#L349-L413'>lines 349–413</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>YREC&#x27;s opacity with an ÆSOPUS table at low temperature (the module&#x27;s docstring for the table).
+
+Below t_low (default YREC&#x27;s TMOLMIN, where YREC&#x27;s opacity is its molecular table alone) the opacity is the
+table&#x27;s; above t_high (default TMOLMAX, where YREC&#x27;s is OPAL&#x27;s alone) it is YREC&#x27;s; between, YREC&#x27;s own ramp
+from its molecular tables to OPAL&#x27;s (kappa linear in log T), with the table in place of the molecular one and
+YREC&#x27;s whole opacity at the other end. Where the point&#x27;s log R or
+log T is outside the table, YREC&#x27;s opacity. The family keeps the default&#x27;s `serves`, so that the compiled
+chains send it the points YREC&#x27;s kernel serves, and `plain` the others.
+
+Parameters
+----------
+table : AesopusTable, or a path to a MESA AESOPUS file (.h5) or to a folder of the table&#x27;s NPY files.
+t_low, t_high : float, optional
+    The ramp&#x27;s ends in log10 T (K); default YREC&#x27;s TMOLMIN and TMOLMAX.
+interpolation : &#x27;cubic&#x27; or &#x27;linear&#x27;
+    In log R and log T (the module&#x27;s docstring).</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-AesopusOpacity.__init__'><h3><span class='kind'>method</span>AesopusOpacity.__init__</h3>
+<p class='muted'><a href='#L371-L379'>lines 371–379</a></p>
+
+<p><strong>Passes as a value (for example to pool.map)</strong></p><ul class='calls'>
+<li><a href='#def-AesopusTable'>AesopusTable</a></li>
+</ul>
+<details><summary>External calls (6)</summary><p><code>ValueError</code>, <code>isinstance</code>, <code>numpy.ascontiguousarray</code>, <code>p.is_dir</code>, <code>pathlib.Path</code>, <code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-read_h5' title='read_h5 in pyrec/physics/aesopus.py'>read_h5</a><a class='at' href='#L375' title='the call, line 375'>375</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-AesopusOpacity._ramp'><h3><span class='kind'>method</span>AesopusOpacity._ramp</h3>
+<p class='muted'><a href='#L381-L385'>lines 381–385</a></p>
+
+<p><strong>Called by</strong> <a href='#def-AesopusOpacity.kernel_args'>AesopusOpacity.kernel_args</a>, <a href='#def-AesopusOpacity.plain'>AesopusOpacity.plain</a></p>
+<details><summary>External calls (1)</summary><p><code>float</code> ×2</p></details>
+
+
+</section>
+<section class='def' id='def-AesopusOpacity.point'><h3><span class='kind'>method</span>AesopusOpacity.point</h3>
+<p class='muted'><a href='#L389-L396'>lines 389–396</a></p>
+
+<details><summary>External calls (1)</summary><p><code>_default_point</code></p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L388' title='the call, line 388'>388</a></span><span class='arrow'>→</span><span class='call'><a href='#def-evaluate' title='evaluate in pyrec/physics/aesopus.py'>evaluate</a><a class='at' href='#L394' title='the call, line 394'>394</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_combine' title='_combine in pyrec/physics/aesopus.py'>_combine</a><a class='at' href='#L395' title='the call, line 395'>395</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-AesopusOpacity.kernel_args'><h3><span class='kind'>method</span>AesopusOpacity.kernel_args</h3>
+<p class='muted'><a href='#L398-L401'>lines 398–401</a></p>
+
+<details><summary>External calls (3)</summary><p><code>numpy.array</code>, <code>super</code>, <code>tuple</code></p></details>
+
+
+</section>
+<section class='def' id='def-AesopusOpacity.kernel_args_out'><h3><span class='kind'>method</span>AesopusOpacity.kernel_args_out</h3>
+<p class='muted'><a href='#L403-L404'>lines 403–404</a></p>
+
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+
+
+</section>
+<section class='def' id='def-AesopusOpacity.plain'><h3><span class='kind'>method</span>AesopusOpacity.plain</h3>
+<p class='muted'><a href='#L406-L413'>lines 406–413</a></p>
+
+<details><summary>External calls (4)</summary><p><code>float</code> ×7, <code>numpy.ascontiguousarray</code>, <code>super</code>, <code>tuple</code> ×3</p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-evaluate' title='evaluate in pyrec/physics/aesopus.py'>evaluate</a><a class='at' href='#L411' title='the call, line 411'>411</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_combine' title='_combine in pyrec/physics/aesopus.py'>_combine</a><a class='at' href='#L413' title='the call, line 413'>413</a></span></div></div></details>
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;ÆSOPUS low-temperature opacities as an opacity family: the tables in the layout MESA reads (its `kap` module&#x27;s</span></span>
+<span class="line" id="L2"><span class="ln">2</span><span class='hs'>AESOPUS files, HDF5), over seven dimensions (log T, log R, X, Z, and three factors for C, N, and O), in place of</span></span>
+<span class="line" id="L3"><span class="ln">3</span><span class='hs'>YREC&#x27;s molecular tables (Ferguson et al. 2005, YREC&#x27;s ALEX06) below YREC&#x27;s own ramp to the interior tables.</span></span>
+<span class="line" id="L4"><span class="ln">4</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>The layout and the composition factors follow MESA&#x27;s reader (`kap/private/kap_aesopus.f90`, read on MESA&#x27;s main</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>branch on Dec 16, 2026, and checked against r26.04.1 and its `AESOPUS_AGSS09.h5` on Dec 17, 2026):</span></span>
+<span class="line" id="L7"><span class="ln">7</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>- the file&#x27;s root holds `logTs`, `logRs`, `Zs`, and the scalars `fCO_ref`, `fC_ref`, `fN_ref` (and `Zsun`, unused);</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>- one group per Z, named by Z in Fortran&#x27;s F8.6 (`0.020000`), holds `Xs`, `fCOs`, `fCs`, `fNs`, and `kap`, log10</span></span>
+<span class="line" id="L10"><span class="ln">10</span><span class='hs'>  kappa indexed (fN, fC, fCO, X, logR, logT) in Fortran&#x27;s order (h5py&#x27;s shape is the reverse; both are taken); each</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>  Z has its own fCO, fC, and fN axes (MESA&#x27;s AGSS09 file: the same sizes, other values), and each table is</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>  interpolated on its own, as MESA&#x27;s reader does;</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>- log R = log rho - 3 log T + 18;</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>- fCO = log10(X_C / X_O) - fCO_ref, fC = log10(X_C / Z) - fC_ref, fN = log10(X_N / Z) - fN_ref, with Z the table&#x27;s</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>  (MESA&#x27;s code; its comments give log10 X_C and log10 X_N without the Z), and here X_C = C12 + C13, X_N = N14 + N15,</span></span>
+<span class="line" id="L16"><span class="ln">16</span><span class='hs'>  X_O = O16 + O17 + O18 from the point&#x27;s composition.</span></span>
+<span class="line" id="L17"><span class="ln">17</span></span>
+<span class="line" id="L18"><span class="ln">18</span><span class='hs'>Interpolation: linear in X, fCO, fC, and fN, clipped at each axis&#x27;s ends (as MESA); in log R and log T, cubic (a</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>local cubic Hermite, its slopes from three points, C1 and exact on quadratics; MESA builds a bicubic spline) or</span></span>
+<span class="line" id="L20"><span class="ln">20</span><span class='hs'>linear (`interpolation=&#x27;linear&#x27;`); in log Z, linear between the two tables around Z, clipped at the ends (MESA</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hs'>combines three tables). A point outside the table&#x27;s log R or log T takes YREC&#x27;s opacity. The table is read at the</span></span>
+<span class="line" id="L22"><span class="ln">22</span><span class='hs'>point&#x27;s Z; MESA&#x27;s kap reads it at its control Zbase instead, whatever the point&#x27;s Z.</span></span>
+<span class="line" id="L23"><span class="ln">23</span></span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hs'>On MESA&#x27;s own `AESOPUS_AGSS09.h5` (r26.04.1), at a table&#x27;s Z and X, the reference C, N, O, and nodes of log R and</span></span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hs'>log T, the values are MESA&#x27;s kap_get&#x27;s to the file&#x27;s float32 precision (`tests/test_mesa_families.py`); between the</span></span>
+<span class="line" id="L26"><span class="ln">26</span><span class='hs'>nodes the two interpolations differ by up to about 0.006 dex in log R and log T, and by about 0.01 dex between the</span></span>
+<span class="line" id="L27"><span class="ln">27</span><span class='hs'>Z tables (Dec 17, 2026).</span></span>
+<span class="line" id="L28"><span class="ln">28</span></span>
+<span class="line" id="L29"><span class="ln">29</span><span class='hs'>Classes</span></span>
+<span class="line" id="L30"><span class="ln">30</span><span class='hs'>-------</span></span>
+<span class="line" id="L31"><span class="ln">31</span><span class='hs'>AesopusTable : The tables as arrays (read from MESA&#x27;s HDF5 with `read_h5`, or from NPY files with `load`; `save`).</span></span>
+<span class="line" id="L32"><span class="ln">32</span><span class='hs'>AesopusOpacity : The family: YREC&#x27;s opacity with the ÆSOPUS table below YREC&#x27;s ramp to the interior tables.</span></span>
+<span class="line" id="L33"><span class="ln">33</span></span>
+<span class="line" id="L34"><span class="ln">34</span><span class='hs'>Functions</span></span>
+<span class="line" id="L35"><span class="ln">35</span><span class='hs'>---------</span></span>
+<span class="line" id="L36"><span class="ln">36</span><span class='hs'>read_h5 : An AesopusTable from a MESA AESOPUS file.</span></span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hs'>composition_factors : fCO, fC, fN of a composition at a table&#x27;s Z.</span></span>
+<span class="line" id="L38"><span class="ln">38</span><span class='hs'>evaluate : The table&#x27;s log10 kappa and its derivatives in log R and log T at one point (compiled).</span></span>
+<span class="line" id="L39"><span class="ln">39</span></span>
+<span class="line" id="L40"><span class="ln">40</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L41"><span class="ln">41</span></span>
+<span class="line" id="L42"><span class="ln">42</span><span class='hk'>from</span> __future__ <span class='hk'>import</span> annotations</span>
+<span class="line" id="L43"><span class="ln">43</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hk'>from</span> pathlib <span class='hk'>import</span> Path</span>
+<span class="line" id="L45"><span class="ln">45</span><span class='hk'>from</span> typing <span class='hk'>import</span> ClassVar, NamedTuple</span>
+<span class="line" id="L46"><span class="ln">46</span></span>
+<span class="line" id="L47"><span class="ln">47</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
+<span class="line" id="L48"><span class="ln">48</span></span>
+<span class="line" id="L49"><span class="ln">49</span><span class='hk'>from</span> pyrec.physics.opacity <span class='hk'>import</span> Opacity</span>
+<span class="line" id="L50"><span class="ln">50</span><span class='hk'>from</span> pyrec.support <span class='hk'>import</span> accel</span>
+<span class="line" id="L51"><span class="ln">51</span></span>
+<span class="line" id="L52"><span class="ln">52</span>_default_point = Opacity.point       <span class='hc'># the default&#x27;s kernel, by a module-level name (the chains copy the globals)</span></span>
+<span class="line" id="L53"><span class="ln">53</span></span>
+<span class="line" id="L54"><span class="ln">54</span>_TINY = <span class='hn'>1.0e-99</span>                      <span class='hc'># the floor of a mass fraction under a logarithm</span></span>
+<span class="line" id="L55"><span class="ln">55</span></span>
+<span class="line" id="L56"><span class="ln">56</span></span>
+<span class="line" id="L57"><span class="ln">57</span><span class='hk'>class</span> AesopusTable(NamedTuple):</span>
+<span class="line" id="L58"><span class="ln">58</span>    <span class='hs'>&quot;&quot;&quot;The tables, every Z on the same X, log R, and log T, each Z on its own fCO, fC, and fN axes.</span></span>
+<span class="line" id="L59"><span class="ln">59</span></span>
+<span class="line" id="L60"><span class="ln">60</span><span class='hs'>    f_co, f_c, f_n have shape (nZ, nCO), (nZ, nC), (nZ, nN) (`per_z` makes them so from one axis for every Z); kap is</span></span>
+<span class="line" id="L61"><span class="ln">61</span><span class='hs'>    log10 kappa (cm^2 g^-1), shape (nZ, nN, nC, nCO, nX, nR, nT); refs is (fCO_ref, fC_ref, fN_ref).</span></span>
+<span class="line" id="L62"><span class="ln">62</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L63"><span class="ln">63</span></span>
+<span class="line" id="L64"><span class="ln">64</span>    log_t: np.ndarray</span>
+<span class="line" id="L65"><span class="ln">65</span>    log_r: np.ndarray</span>
+<span class="line" id="L66"><span class="ln">66</span>    z: np.ndarray</span>
+<span class="line" id="L67"><span class="ln">67</span>    x: np.ndarray</span>
+<span class="line" id="L68"><span class="ln">68</span>    f_co: np.ndarray</span>
+<span class="line" id="L69"><span class="ln">69</span>    f_c: np.ndarray</span>
+<span class="line" id="L70"><span class="ln">70</span>    f_n: np.ndarray</span>
+<span class="line" id="L71"><span class="ln">71</span>    refs: np.ndarray</span>
+<span class="line" id="L72"><span class="ln">72</span>    kap: np.ndarray</span>
+<span class="line" id="L73"><span class="ln">73</span></span>
+<span class="line" id="L74"><span class="ln">74</span>    <span class='hk'>def</span> save(<span class='hb'>self</span>, folder: <span class='hb'>str</span> | Path) -&gt; Path:</span>
+<span class="line" id="L75"><span class="ln">75</span>        <span class='hs'>&quot;&quot;&quot;One NPY file per field in `folder` (a family loads its own NPY tables).&quot;&quot;&quot;</span></span>
+<span class="line" id="L76"><span class="ln">76</span>        folder = Path(folder)</span>
+<span class="line" id="L77"><span class="ln">77</span>        folder.mkdir(parents=<span class='hk'>True</span>, exist_ok=<span class='hk'>True</span>)</span>
+<span class="line" id="L78"><span class="ln">78</span>        <span class='hk'>for</span> name, value <span class='hk'>in</span> <span class='hb'>zip</span>(<span class='hb'>self</span>._fields, <span class='hb'>self</span>):</span>
+<span class="line" id="L79"><span class="ln">79</span>            np.save(folder / <span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>{</span>name<span class='hs'>}</span><span class='hs'>.npy</span><span class='hs'>&#x27;</span>, np.ascontiguousarray(value, dtype=np.float64))</span>
+<span class="line" id="L80"><span class="ln">80</span>        <span class='hk'>return</span> folder</span>
+<span class="line" id="L81"><span class="ln">81</span></span>
+<span class="line" id="L82"><span class="ln">82</span>    @classmethod</span>
+<span class="line" id="L83"><span class="ln">83</span>    <span class='hk'>def</span> load(<span class='hb'>cls</span>, folder: <span class='hb'>str</span> | Path) -&gt; AesopusTable:</span>
+<span class="line" id="L84"><span class="ln">84</span>        folder = Path(folder)</span>
+<span class="line" id="L85"><span class="ln">85</span>        <span class='hk'>return</span> <span class='hb'>cls</span>(*(np.load(folder / <span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>{</span>name<span class='hs'>}</span><span class='hs'>.npy</span><span class='hs'>&#x27;</span>) <span class='hk'>for</span> name <span class='hk'>in</span> <span class='hb'>cls</span>._fields)).per_z()</span>
+<span class="line" id="L86"><span class="ln">86</span></span>
+<span class="line" id="L87"><span class="ln">87</span>    <span class='hk'>def</span> per_z(<span class='hb'>self</span>) -&gt; AesopusTable:</span>
+<span class="line" id="L88"><span class="ln">88</span>        <span class='hs'>&quot;&quot;&quot;The table with fCO, fC, fN axes per Z: an axis given once (1-D) repeated for every Z.&quot;&quot;&quot;</span></span>
+<span class="line" id="L89"><span class="ln">89</span>        nz = <span class='hb'>len</span>(<span class='hb'>self</span>.z)</span>
+<span class="line" id="L90"><span class="ln">90</span>        rows = (np.tile(a, (nz, <span class='hn'>1</span>)) <span class='hk'>if</span> np.ndim(a) == <span class='hn'>1</span> <span class='hk'>else</span> np.asarray(a) <span class='hk'>for</span> a <span class='hk'>in</span> (<span class='hb'>self</span>.f_co, <span class='hb'>self</span>.f_c, <span class='hb'>self</span>.f_n))</span>
+<span class="line" id="L91"><span class="ln">91</span>        <span class='hk'>return</span> <span class='hb'>self</span>._replace(**<span class='hb'>dict</span>(<span class='hb'>zip</span>((<span class='hs'>&#x27;</span><span class='hs'>f_co</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>f_c</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>f_n</span><span class='hs'>&#x27;</span>), rows)))</span>
+<span class="line" id="L92"><span class="ln">92</span></span>
+<span class="line" id="L93"><span class="ln">93</span></span>
+<span class="line" id="L94"><span class="ln">94</span><span class='hk'>def</span> read_h5(path: <span class='hb'>str</span> | Path) -&gt; AesopusTable:</span>
+<span class="line" id="L95"><span class="ln">95</span>    <span class='hs'>&quot;&quot;&quot;An AesopusTable from a MESA AESOPUS file (layout: the module&#x27;s docstring; needs h5py).</span></span>
+<span class="line" id="L96"><span class="ln">96</span></span>
+<span class="line" id="L97"><span class="ln">97</span><span class='hs'>    Raises</span></span>
+<span class="line" id="L98"><span class="ln">98</span><span class='hs'>    ------</span></span>
+<span class="line" id="L99"><span class="ln">99</span><span class='hs'>    ValueError</span></span>
+<span class="line" id="L100"><span class="ln">100</span><span class='hs'>        When the Z groups differ in their X axis or in the sizes of their f axes, or kap&#x27;s shape matches neither index</span></span>
+<span class="line" id="L101"><span class="ln">101</span><span class='hs'>        order.</span></span>
+<span class="line" id="L102"><span class="ln">102</span></span>
+<span class="line" id="L103"><span class="ln">103</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L104"><span class="ln">104</span>    <span class='hk'>import</span> h5py</span>
+<span class="line" id="L105"><span class="ln">105</span>    <span class='hk'>with</span> h5py.File(path, <span class='hs'>&#x27;</span><span class='hs'>r</span><span class='hs'>&#x27;</span>) <span class='hk'>as</span> f:</span>
+<span class="line" id="L106"><span class="ln">106</span>        log_t = np.asarray(f[<span class='hs'>&#x27;</span><span class='hs'>logTs</span><span class='hs'>&#x27;</span>][()], dtype=np.float64).ravel()</span>
+<span class="line" id="L107"><span class="ln">107</span>        log_r = np.asarray(f[<span class='hs'>&#x27;</span><span class='hs'>logRs</span><span class='hs'>&#x27;</span>][()], dtype=np.float64).ravel()</span>
+<span class="line" id="L108"><span class="ln">108</span>        zs = np.asarray(f[<span class='hs'>&#x27;</span><span class='hs'>Zs</span><span class='hs'>&#x27;</span>][()], dtype=np.float64).ravel()</span>
+<span class="line" id="L109"><span class="ln">109</span>        refs = np.array([<span class='hb'>float</span>(np.asarray(f[k][()]).ravel()[<span class='hn'>0</span>]) <span class='hk'>for</span> k <span class='hk'>in</span> (<span class='hs'>&#x27;</span><span class='hs'>fCO_ref</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>fC_ref</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>fN_ref</span><span class='hs'>&#x27;</span>)])</span>
+<span class="line" id="L110"><span class="ln">110</span>        axes, f_axes, kaps = <span class='hk'>None</span>, [], []</span>
+<span class="line" id="L111"><span class="ln">111</span>        <span class='hk'>for</span> z <span class='hk'>in</span> zs:</span>
+<span class="line" id="L112"><span class="ln">112</span>            g = f[<span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>{</span>z<span class='hs'>:</span><span class='hs'>8.6f</span><span class='hs'>}</span><span class='hs'>&#x27;</span>.strip()]</span>
+<span class="line" id="L113"><span class="ln">113</span>            these = <span class='hb'>tuple</span>(np.asarray(g[k][()], dtype=np.float64).ravel() <span class='hk'>for</span> k <span class='hk'>in</span> (<span class='hs'>&#x27;</span><span class='hs'>Xs</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>fCOs</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>fCs</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>fNs</span><span class='hs'>&#x27;</span>))</span>
+<span class="line" id="L114"><span class="ln">114</span>            <span class='hk'>if</span> axes <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L115"><span class="ln">115</span>                axes = these</span>
+<span class="line" id="L116"><span class="ln">116</span>            <span class='hk'>elif</span> <span class='hk'>not</span> np.array_equal(axes[<span class='hn'>0</span>], these[<span class='hn'>0</span>]) <span class='hk'>or</span> <span class='hb'>any</span>(a.shape != b.shape <span class='hk'>for</span> a, b <span class='hk'>in</span> <span class='hb'>zip</span>(axes, these)):</span>
+<span class="line" id="L117"><span class="ln">117</span>                <span class='hk'>raise</span> ValueError(<span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>{</span>path<span class='hs'>}</span><span class='hs'>: the group of Z = </span><span class='hs'>{</span>z<span class='hs'>}</span><span class='hs'> has another X axis, or f axes of other sizes, </span><span class='hs'>&#x27;</span></span>
+<span class="line" id="L118"><span class="ln">118</span>                                 <span class='hs'>&#x27;</span><span class='hs'>than the first</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L119"><span class="ln">119</span>            f_axes.append(these[<span class='hn'>1</span>:])</span>
+<span class="line" id="L120"><span class="ln">120</span>            kap = np.asarray(g[<span class='hs'>&#x27;</span><span class='hs'>kap</span><span class='hs'>&#x27;</span>][()], dtype=np.float64)</span>
+<span class="line" id="L121"><span class="ln">121</span>            fortran = (<span class='hb'>len</span>(axes[<span class='hn'>3</span>]), <span class='hb'>len</span>(axes[<span class='hn'>2</span>]), <span class='hb'>len</span>(axes[<span class='hn'>1</span>]), <span class='hb'>len</span>(axes[<span class='hn'>0</span>]), <span class='hb'>len</span>(log_r), <span class='hb'>len</span>(log_t))</span>
+<span class="line" id="L122"><span class="ln">122</span>            <span class='hk'>if</span> kap.shape == fortran[::-<span class='hn'>1</span>]:</span>
+<span class="line" id="L123"><span class="ln">123</span>                kap = kap.transpose()                 <span class='hc'># h5py&#x27;s order, the reverse of Fortran&#x27;s</span></span>
+<span class="line" id="L124"><span class="ln">124</span>            <span class='hk'>elif</span> kap.shape != fortran:</span>
+<span class="line" id="L125"><span class="ln">125</span>                <span class='hk'>raise</span> ValueError(<span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>{</span>path<span class='hs'>}</span><span class='hs'>: kap of Z = </span><span class='hs'>{</span>z<span class='hs'>}</span><span class='hs'> has shape </span><span class='hs'>{</span>kap.shape<span class='hs'>}</span><span class='hs'>, not </span><span class='hs'>{</span>fortran<span class='hs'>}</span><span class='hs'> or its reverse</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L126"><span class="ln">126</span>            kaps.append(kap)</span>
+<span class="line" id="L127"><span class="ln">127</span>    f_co, f_c, f_n = (np.stack([a[k] <span class='hk'>for</span> a <span class='hk'>in</span> f_axes]) <span class='hk'>for</span> k <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>3</span>))</span>
+<span class="line" id="L128"><span class="ln">128</span>    <span class='hk'>return</span> <a href="#def-AesopusTable" title="AesopusTable in pyrec/physics/aesopus.py">AesopusTable</a>(log_t, log_r, zs, axes[<span class='hn'>0</span>], f_co, f_c, f_n, refs, np.ascontiguousarray(np.stack(kaps)))</span>
+<span class="line" id="L129"><span class="ln">129</span></span>
+<span class="line" id="L130"><span class="ln">130</span></span>
+<span class="line" id="L131"><span class="ln">131</span><span class='hk'>def</span> composition_factors(composition: np.ndarray, z: <span class='hb'>float</span>, refs: np.ndarray) -&gt; <span class='hb'>tuple</span>[<span class='hb'>float</span>, <span class='hb'>float</span>, <span class='hb'>float</span>]:</span>
+<span class="line" id="L132"><span class="ln">132</span>    <span class='hs'>&quot;&quot;&quot;fCO, fC, fN of a composition (HCOMP&#x27;s layout) at a table&#x27;s Z (the module&#x27;s docstring).&quot;&quot;&quot;</span></span>
+<span class="line" id="L133"><span class="ln">133</span>    <span class='hk'>return</span> <a href="#def-_factors" title="_factors in pyrec/physics/aesopus.py">_factors</a>(np.asarray(composition, dtype=np.float64), <span class='hb'>float</span>(z), refs)</span>
+<span class="line" id="L134"><span class="ln">134</span></span>
+<span class="line" id="L135"><span class="ln">135</span></span>
+<span class="line" id="L136"><span class="ln">136</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L137"><span class="ln">137</span><span class='hk'>def</span> _factors(comp, z, refs):</span>
+<span class="line" id="L138"><span class="ln">138</span>    xc = <span class='hb'>max</span>(comp[<span class='hn'>5</span>] + comp[<span class='hn'>6</span>], _TINY)</span>
+<span class="line" id="L139"><span class="ln">139</span>    xn = <span class='hb'>max</span>(comp[<span class='hn'>7</span>] + comp[<span class='hn'>8</span>], _TINY)</span>
+<span class="line" id="L140"><span class="ln">140</span>    xo = <span class='hb'>max</span>(comp[<span class='hn'>9</span>] + comp[<span class='hn'>10</span>] + comp[<span class='hn'>11</span>], _TINY)</span>
+<span class="line" id="L141"><span class="ln">141</span>    <span class='hk'>return</span> (np.log10(xc / xo) - refs[<span class='hn'>0</span>], np.log10(xc / z) - refs[<span class='hn'>1</span>], np.log10(xn / z) - refs[<span class='hn'>2</span>])</span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span></span>
+<span class="line" id="L144"><span class="ln">144</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L145"><span class="ln">145</span><span class='hk'>def</span> _linear(axis, v):</span>
+<span class="line" id="L146"><span class="ln">146</span>    <span class='hs'>&quot;&quot;&quot;(i, w): v between axis[i] and axis[i + 1] with weight w on axis[i + 1], clipped to the ends.&quot;&quot;&quot;</span></span>
+<span class="line" id="L147"><span class="ln">147</span>    n = axis.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L148"><span class="ln">148</span>    <span class='hk'>if</span> n == <span class='hn'>1</span> <span class='hk'>or</span> v &lt;= axis[<span class='hn'>0</span>]:</span>
+<span class="line" id="L149"><span class="ln">149</span>        <span class='hk'>return</span> <span class='hn'>0</span>, <span class='hn'>0.0</span></span>
+<span class="line" id="L150"><span class="ln">150</span>    <span class='hk'>if</span> v &gt;= axis[n - <span class='hn'>1</span>]:</span>
+<span class="line" id="L151"><span class="ln">151</span>        <span class='hk'>return</span> n - <span class='hn'>2</span>, <span class='hn'>1.0</span></span>
+<span class="line" id="L152"><span class="ln">152</span>    i = <span class='hn'>0</span></span>
+<span class="line" id="L153"><span class="ln">153</span>    <span class='hk'>while</span> axis[i + <span class='hn'>1</span>] &lt; v:</span>
+<span class="line" id="L154"><span class="ln">154</span>        i += <span class='hn'>1</span></span>
+<span class="line" id="L155"><span class="ln">155</span>    <span class='hk'>return</span> i, (v - axis[i]) / (axis[i + <span class='hn'>1</span>] - axis[i])</span>
+<span class="line" id="L156"><span class="ln">156</span></span>
+<span class="line" id="L157"><span class="ln">157</span></span>
+<span class="line" id="L158"><span class="ln">158</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L159"><span class="ln">159</span><span class='hk'>def</span> _linear_row(axes, k, v):</span>
+<span class="line" id="L160"><span class="ln">160</span>    <span class='hs'>&quot;&quot;&quot;_linear on row k of a 2-D array of axes (a Z&#x27;s own f axis).&quot;&quot;&quot;</span></span>
+<span class="line" id="L161"><span class="ln">161</span>    n = axes.shape[<span class='hn'>1</span>]</span>
+<span class="line" id="L162"><span class="ln">162</span>    <span class='hk'>if</span> n == <span class='hn'>1</span> <span class='hk'>or</span> v &lt;= axes[k, <span class='hn'>0</span>]:</span>
+<span class="line" id="L163"><span class="ln">163</span>        <span class='hk'>return</span> <span class='hn'>0</span>, <span class='hn'>0.0</span></span>
+<span class="line" id="L164"><span class="ln">164</span>    <span class='hk'>if</span> v &gt;= axes[k, n - <span class='hn'>1</span>]:</span>
+<span class="line" id="L165"><span class="ln">165</span>        <span class='hk'>return</span> n - <span class='hn'>2</span>, <span class='hn'>1.0</span></span>
+<span class="line" id="L166"><span class="ln">166</span>    i = <span class='hn'>0</span></span>
+<span class="line" id="L167"><span class="ln">167</span>    <span class='hk'>while</span> axes[k, i + <span class='hn'>1</span>] &lt; v:</span>
+<span class="line" id="L168"><span class="ln">168</span>        i += <span class='hn'>1</span></span>
+<span class="line" id="L169"><span class="ln">169</span>    <span class='hk'>return</span> i, (v - axes[k, i]) / (axes[k, i + <span class='hn'>1</span>] - axes[k, i])</span>
+<span class="line" id="L170"><span class="ln">170</span></span>
+<span class="line" id="L171"><span class="ln">171</span></span>
+<span class="line" id="L172"><span class="ln">172</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L173"><span class="ln">173</span><span class='hk'>def</span> _bracket(axis, v):</span>
+<span class="line" id="L174"><span class="ln">174</span>    <span class='hs'>&quot;&quot;&quot;The interval i of v (axis[i] &lt;= v &lt;= axis[i + 1]), or -1 outside the axis.&quot;&quot;&quot;</span></span>
+<span class="line" id="L175"><span class="ln">175</span>    n = axis.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L176"><span class="ln">176</span>    <span class='hk'>if</span> v &lt; axis[<span class='hn'>0</span>] <span class='hk'>or</span> v &gt; axis[n - <span class='hn'>1</span>] <span class='hk'>or</span> n &lt; <span class='hn'>2</span>:</span>
+<span class="line" id="L177"><span class="ln">177</span>        <span class='hk'>return</span> -<span class='hn'>1</span></span>
+<span class="line" id="L178"><span class="ln">178</span>    i = <span class='hn'>0</span></span>
+<span class="line" id="L179"><span class="ln">179</span>    <span class='hk'>while</span> i &lt; n - <span class='hn'>2</span> <span class='hk'>and</span> axis[i + <span class='hn'>1</span>] &lt; v:</span>
+<span class="line" id="L180"><span class="ln">180</span>        i += <span class='hn'>1</span></span>
+<span class="line" id="L181"><span class="ln">181</span>    <span class='hk'>return</span> i</span>
+<span class="line" id="L182"><span class="ln">182</span></span>
+<span class="line" id="L183"><span class="ln">183</span></span>
+<span class="line" id="L184"><span class="ln">184</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L185"><span class="ln">185</span><span class='hk'>def</span> _d3(xa, xb, xc, fa, fb, fc, x):</span>
+<span class="line" id="L186"><span class="ln">186</span>    <span class='hs'>&quot;&quot;&quot;d/dx at x of the parabola through three points.&quot;&quot;&quot;</span></span>
+<span class="line" id="L187"><span class="ln">187</span>    <span class='hk'>return</span> (fa * (<span class='hn'>2.0</span> * x - xb - xc) / ((xa - xb) * (xa - xc)) + fb * (<span class='hn'>2.0</span> * x - xa - xc) / ((xb - xa) * (xb - xc))</span>
+<span class="line" id="L188"><span class="ln">188</span>            + fc * (<span class='hn'>2.0</span> * x - xa - xb) / ((xc - xa) * (xc - xb)))</span>
+<span class="line" id="L189"><span class="ln">189</span></span>
+<span class="line" id="L190"><span class="ln">190</span></span>
+<span class="line" id="L191"><span class="ln">191</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L192"><span class="ln">192</span><span class='hk'>def</span> _slope(axis, f, j):</span>
+<span class="line" id="L193"><span class="ln">193</span>    <span class='hs'>&quot;&quot;&quot;df/dx at node j of f on axis: three points inside (exact on quadratics), one-sided three at the ends.&quot;&quot;&quot;</span></span>
+<span class="line" id="L194"><span class="ln">194</span>    n = axis.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L195"><span class="ln">195</span>    <span class='hk'>if</span> n == <span class='hn'>2</span>:</span>
+<span class="line" id="L196"><span class="ln">196</span>        <span class='hk'>return</span> (f[<span class='hn'>1</span>] - f[<span class='hn'>0</span>]) / (axis[<span class='hn'>1</span>] - axis[<span class='hn'>0</span>])</span>
+<span class="line" id="L197"><span class="ln">197</span>    a = <span class='hb'>min</span>(<span class='hb'>max</span>(j - <span class='hn'>1</span>, <span class='hn'>0</span>), n - <span class='hn'>3</span>)</span>
+<span class="line" id="L198"><span class="ln">198</span>    <span class='hk'>return</span> <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(axis[a], axis[a + <span class='hn'>1</span>], axis[a + <span class='hn'>2</span>], f[a], f[a + <span class='hn'>1</span>], f[a + <span class='hn'>2</span>], axis[j])</span>
+<span class="line" id="L199"><span class="ln">199</span></span>
+<span class="line" id="L200"><span class="ln">200</span></span>
+<span class="line" id="L201"><span class="ln">201</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L202"><span class="ln">202</span><span class='hk'>def</span> _hermite(x0, x1, f0, f1, s0, s1, v):</span>
+<span class="line" id="L203"><span class="ln">203</span>    <span class='hs'>&quot;&quot;&quot;The cubic Hermite through (x0, f0, s0), (x1, f1, s1) at v: (f, df/dx).&quot;&quot;&quot;</span></span>
+<span class="line" id="L204"><span class="ln">204</span>    h = x1 - x0</span>
+<span class="line" id="L205"><span class="ln">205</span>    t = (v - x0) / h</span>
+<span class="line" id="L206"><span class="ln">206</span>    t2 = t * t</span>
+<span class="line" id="L207"><span class="ln">207</span>    t3 = t2 * t</span>
+<span class="line" id="L208"><span class="ln">208</span>    f = (<span class='hn'>2</span> * t3 - <span class='hn'>3</span> * t2 + <span class='hn'>1</span>) * f0 + (t3 - <span class='hn'>2</span> * t2 + t) * h * s0 + (-<span class='hn'>2</span> * t3 + <span class='hn'>3</span> * t2) * f1 + (t3 - t2) * h * s1</span>
+<span class="line" id="L209"><span class="ln">209</span>    d = ((<span class='hn'>6</span> * t2 - <span class='hn'>6</span> * t) * f0 + (<span class='hn'>3</span> * t2 - <span class='hn'>4</span> * t + <span class='hn'>1</span>) * h * s0 + (-<span class='hn'>6</span> * t2 + <span class='hn'>6</span> * t) * f1 + (<span class='hn'>3</span> * t2 - <span class='hn'>2</span> * t) * h * s1) / h</span>
+<span class="line" id="L210"><span class="ln">210</span>    <span class='hk'>return</span> f, d</span>
+<span class="line" id="L211"><span class="ln">211</span></span>
+<span class="line" id="L212"><span class="ln">212</span></span>
+<span class="line" id="L213"><span class="ln">213</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L214"><span class="ln">214</span><span class='hk'>def</span> _in_t(kap2, log_t, k, it, lt):</span>
+<span class="line" id="L215"><span class="ln">215</span>    <span class='hs'>&quot;&quot;&quot;The cubic Hermite in log T along log R&#x27;s node k: (log10 kappa, d/dlogT).&quot;&quot;&quot;</span></span>
+<span class="line" id="L216"><span class="ln">216</span>    col = kap2[k]</span>
+<span class="line" id="L217"><span class="ln">217</span>    <span class='hk'>return</span> <a href="#def-_hermite" title="_hermite in pyrec/physics/aesopus.py">_hermite</a>(log_t[it], log_t[it + <span class='hn'>1</span>], col[it], col[it + <span class='hn'>1</span>], <a href="#def-_slope" title="_slope in pyrec/physics/aesopus.py">_slope</a>(log_t, col, it),</span>
+<span class="line" id="L218"><span class="ln">218</span>                    <a href="#def-_slope" title="_slope in pyrec/physics/aesopus.py">_slope</a>(log_t, col, it + <span class='hn'>1</span>), lt)</span>
+<span class="line" id="L219"><span class="ln">219</span></span>
+<span class="line" id="L220"><span class="ln">220</span></span>
+<span class="line" id="L221"><span class="ln">221</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L222"><span class="ln">222</span><span class='hk'>def</span> _plane(kap2, log_r, log_t, ir, it, lr, lt, cubic):</span>
+<span class="line" id="L223"><span class="ln">223</span>    <span class='hs'>&quot;&quot;&quot;log10 kappa and its derivatives in log R and log T on one (log R, log T) plane (kap2[R, T]), in the cell</span></span>
+<span class="line" id="L224"><span class="ln">224</span><span class='hs'>    (ir, it): bilinear, or the cubic Hermite in log T at log R&#x27;s nodes ir - 1 .. ir + 2 (those inside), then in log R</span></span>
+<span class="line" id="L225"><span class="ln">225</span><span class='hs'>    through them (the log-T derivative likewise).&quot;&quot;&quot;</span></span>
+<span class="line" id="L226"><span class="ln">226</span>    <span class='hk'>if</span> <span class='hk'>not</span> cubic:</span>
+<span class="line" id="L227"><span class="ln">227</span>        u = (lr - log_r[ir]) / (log_r[ir + <span class='hn'>1</span>] - log_r[ir])</span>
+<span class="line" id="L228"><span class="ln">228</span>        w = (lt - log_t[it]) / (log_t[it + <span class='hn'>1</span>] - log_t[it])</span>
+<span class="line" id="L229"><span class="ln">229</span>        f00, f10, f01, f11 = kap2[ir, it], kap2[ir + <span class='hn'>1</span>, it], kap2[ir, it + <span class='hn'>1</span>], kap2[ir + <span class='hn'>1</span>, it + <span class='hn'>1</span>]</span>
+<span class="line" id="L230"><span class="ln">230</span>        f = (<span class='hn'>1</span> - u) * (<span class='hn'>1</span> - w) * f00 + u * (<span class='hn'>1</span> - w) * f10 + (<span class='hn'>1</span> - u) * w * f01 + u * w * f11</span>
+<span class="line" id="L231"><span class="ln">231</span>        dr = ((<span class='hn'>1</span> - w) * (f10 - f00) + w * (f11 - f01)) / (log_r[ir + <span class='hn'>1</span>] - log_r[ir])</span>
+<span class="line" id="L232"><span class="ln">232</span>        dt = ((<span class='hn'>1</span> - u) * (f01 - f00) + u * (f11 - f10)) / (log_t[it + <span class='hn'>1</span>] - log_t[it])</span>
+<span class="line" id="L233"><span class="ln">233</span>        <span class='hk'>return</span> f, dr, dt</span>
+<span class="line" id="L234"><span class="ln">234</span>    nr = log_r.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L235"><span class="ln">235</span>    f1, d1 = <a href="#def-_in_t" title="_in_t in pyrec/physics/aesopus.py">_in_t</a>(kap2, log_t, ir, it, lt)</span>
+<span class="line" id="L236"><span class="ln">236</span>    f2, d2 = <a href="#def-_in_t" title="_in_t in pyrec/physics/aesopus.py">_in_t</a>(kap2, log_t, ir + <span class='hn'>1</span>, it, lt)</span>
+<span class="line" id="L237"><span class="ln">237</span>    x1, x2 = log_r[ir], log_r[ir + <span class='hn'>1</span>]</span>
+<span class="line" id="L238"><span class="ln">238</span>    <span class='hk'>if</span> nr == <span class='hn'>2</span>:</span>
+<span class="line" id="L239"><span class="ln">239</span>        s1 = s2 = (f2 - f1) / (x2 - x1)</span>
+<span class="line" id="L240"><span class="ln">240</span>        q1 = q2 = (d2 - d1) / (x2 - x1)</span>
+<span class="line" id="L241"><span class="ln">241</span>    <span class='hk'>else</span>:</span>
+<span class="line" id="L242"><span class="ln">242</span>        has0 = ir &gt; <span class='hn'>0</span></span>
+<span class="line" id="L243"><span class="ln">243</span>        has3 = ir + <span class='hn'>2</span> &lt; nr</span>
+<span class="line" id="L244"><span class="ln">244</span>        <span class='hk'>if</span> has0:</span>
+<span class="line" id="L245"><span class="ln">245</span>            f0, d0 = <a href="#def-_in_t" title="_in_t in pyrec/physics/aesopus.py">_in_t</a>(kap2, log_t, ir - <span class='hn'>1</span>, it, lt)</span>
+<span class="line" id="L246"><span class="ln">246</span>            x0 = log_r[ir - <span class='hn'>1</span>]</span>
+<span class="line" id="L247"><span class="ln">247</span>        <span class='hk'>if</span> has3:</span>
+<span class="line" id="L248"><span class="ln">248</span>            f3, d3 = <a href="#def-_in_t" title="_in_t in pyrec/physics/aesopus.py">_in_t</a>(kap2, log_t, ir + <span class='hn'>2</span>, it, lt)</span>
+<span class="line" id="L249"><span class="ln">249</span>            x3 = log_r[ir + <span class='hn'>2</span>]</span>
+<span class="line" id="L250"><span class="ln">250</span>        <span class='hk'>if</span> has0:                                              <span class='hc'># node ir: centered; else one-sided (ir, ir+1, ir+2)</span></span>
+<span class="line" id="L251"><span class="ln">251</span>            s1 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x0, x1, x2, f0, f1, f2, x1)</span>
+<span class="line" id="L252"><span class="ln">252</span>            q1 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x0, x1, x2, d0, d1, d2, x1)</span>
+<span class="line" id="L253"><span class="ln">253</span>        <span class='hk'>else</span>:</span>
+<span class="line" id="L254"><span class="ln">254</span>            s1 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x1, x2, x3, f1, f2, f3, x1)</span>
+<span class="line" id="L255"><span class="ln">255</span>            q1 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x1, x2, x3, d1, d2, d3, x1)</span>
+<span class="line" id="L256"><span class="ln">256</span>        <span class='hk'>if</span> has3:                                              <span class='hc'># node ir+1: centered; else one-sided (ir-1, ir, ir+1)</span></span>
+<span class="line" id="L257"><span class="ln">257</span>            s2 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x1, x2, x3, f1, f2, f3, x2)</span>
+<span class="line" id="L258"><span class="ln">258</span>            q2 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x1, x2, x3, d1, d2, d3, x2)</span>
+<span class="line" id="L259"><span class="ln">259</span>        <span class='hk'>else</span>:</span>
+<span class="line" id="L260"><span class="ln">260</span>            s2 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x0, x1, x2, f0, f1, f2, x2)</span>
+<span class="line" id="L261"><span class="ln">261</span>            q2 = <a href="#def-_d3" title="_d3 in pyrec/physics/aesopus.py">_d3</a>(x0, x1, x2, d0, d1, d2, x2)</span>
+<span class="line" id="L262"><span class="ln">262</span>    f, dr = <a href="#def-_hermite" title="_hermite in pyrec/physics/aesopus.py">_hermite</a>(x1, x2, f1, f2, s1, s2, lr)</span>
+<span class="line" id="L263"><span class="ln">263</span>    dt, _ = <a href="#def-_hermite" title="_hermite in pyrec/physics/aesopus.py">_hermite</a>(x1, x2, d1, d2, q1, q2, lr)</span>
+<span class="line" id="L264"><span class="ln">264</span>    <span class='hk'>return</span> f, dr, dt</span>
+<span class="line" id="L265"><span class="ln">265</span></span>
+<span class="line" id="L266"><span class="ln">266</span></span>
+<span class="line" id="L267"><span class="ln">267</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L268"><span class="ln">268</span><span class='hk'>def</span> _one_z(t, iz, lr, lt, x, comp, ir, it, cubic):</span>
+<span class="line" id="L269"><span class="ln">269</span>    <span class='hs'>&quot;&quot;&quot;log10 kappa, d/dlogR, d/dlogT on the table of Z = t.z[iz], linear over X and over that table&#x27;s own fCO, fC,</span></span>
+<span class="line" id="L270"><span class="ln">270</span><span class='hs'>    fN.&quot;&quot;&quot;</span></span>
+<span class="line" id="L271"><span class="ln">271</span>    log_t, log_r, zs, xs, f_co, f_c, f_n, refs, kap = t</span>
+<span class="line" id="L272"><span class="ln">272</span>    fco, fc, fn = <a href="#def-_factors" title="_factors in pyrec/physics/aesopus.py">_factors</a>(comp, zs[iz], refs)</span>
+<span class="line" id="L273"><span class="ln">273</span>    ix, wx = <a href="#def-_linear" title="_linear in pyrec/physics/aesopus.py">_linear</a>(xs, x)</span>
+<span class="line" id="L274"><span class="ln">274</span>    ico, wco = <a href="#def-_linear_row" title="_linear_row in pyrec/physics/aesopus.py">_linear_row</a>(f_co, iz, fco)</span>
+<span class="line" id="L275"><span class="ln">275</span>    ic, wc = <a href="#def-_linear_row" title="_linear_row in pyrec/physics/aesopus.py">_linear_row</a>(f_c, iz, fc)</span>
+<span class="line" id="L276"><span class="ln">276</span>    i_n, wn = <a href="#def-_linear_row" title="_linear_row in pyrec/physics/aesopus.py">_linear_row</a>(f_n, iz, fn)</span>
+<span class="line" id="L277"><span class="ln">277</span>    f = <span class='hn'>0.0</span></span>
+<span class="line" id="L278"><span class="ln">278</span>    dr = <span class='hn'>0.0</span></span>
+<span class="line" id="L279"><span class="ln">279</span>    dt = <span class='hn'>0.0</span></span>
+<span class="line" id="L280"><span class="ln">280</span>    <span class='hk'>for</span> a <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>):</span>
+<span class="line" id="L281"><span class="ln">281</span>        wa = wn <span class='hk'>if</span> a <span class='hk'>else</span> <span class='hn'>1.0</span> - wn</span>
+<span class="line" id="L282"><span class="ln">282</span>        <span class='hk'>if</span> wa == <span class='hn'>0.0</span>:</span>
+<span class="line" id="L283"><span class="ln">283</span>            <span class='hk'>continue</span></span>
+<span class="line" id="L284"><span class="ln">284</span>        <span class='hk'>for</span> b <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>):</span>
+<span class="line" id="L285"><span class="ln">285</span>            wb = wc <span class='hk'>if</span> b <span class='hk'>else</span> <span class='hn'>1.0</span> - wc</span>
+<span class="line" id="L286"><span class="ln">286</span>            <span class='hk'>if</span> wb == <span class='hn'>0.0</span>:</span>
+<span class="line" id="L287"><span class="ln">287</span>                <span class='hk'>continue</span></span>
+<span class="line" id="L288"><span class="ln">288</span>            <span class='hk'>for</span> c <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>):</span>
+<span class="line" id="L289"><span class="ln">289</span>                wcc = wco <span class='hk'>if</span> c <span class='hk'>else</span> <span class='hn'>1.0</span> - wco</span>
+<span class="line" id="L290"><span class="ln">290</span>                <span class='hk'>if</span> wcc == <span class='hn'>0.0</span>:</span>
+<span class="line" id="L291"><span class="ln">291</span>                    <span class='hk'>continue</span></span>
+<span class="line" id="L292"><span class="ln">292</span>                <span class='hk'>for</span> e <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>2</span>):</span>
+<span class="line" id="L293"><span class="ln">293</span>                    we = wx <span class='hk'>if</span> e <span class='hk'>else</span> <span class='hn'>1.0</span> - wx</span>
+<span class="line" id="L294"><span class="ln">294</span>                    <span class='hk'>if</span> we == <span class='hn'>0.0</span>:</span>
+<span class="line" id="L295"><span class="ln">295</span>                        <span class='hk'>continue</span></span>
+<span class="line" id="L296"><span class="ln">296</span>                    w = wa * wb * wcc * we</span>
+<span class="line" id="L297"><span class="ln">297</span>                    pf, pr, pt = <a href="#def-_plane" title="_plane in pyrec/physics/aesopus.py">_plane</a>(kap[iz, i_n + a, ic + b, ico + c, ix + e], log_r, log_t, ir, it, lr, lt,</span>
+<span class="line" id="L298"><span class="ln">298</span>                                        cubic)</span>
+<span class="line" id="L299"><span class="ln">299</span>                    f += w * pf</span>
+<span class="line" id="L300"><span class="ln">300</span>                    dr += w * pr</span>
+<span class="line" id="L301"><span class="ln">301</span>                    dt += w * pt</span>
+<span class="line" id="L302"><span class="ln">302</span>    <span class='hk'>return</span> f, dr, dt</span>
+<span class="line" id="L303"><span class="ln">303</span></span>
+<span class="line" id="L304"><span class="ln">304</span></span>
+<span class="line" id="L305"><span class="ln">305</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L306"><span class="ln">306</span><span class='hk'>def</span> evaluate(table, log_density, log_temperature, x, z, composition, cubic):</span>
+<span class="line" id="L307"><span class="ln">307</span>    <span class='hs'>&quot;&quot;&quot;The table&#x27;s (log10 kappa, dlogkappa/dlogR, dlogkappa/dlogT, inside) at one point; inside is False (and the</span></span>
+<span class="line" id="L308"><span class="ln">308</span><span class='hs'>    rest 0) when log R or log T is outside the table.&quot;&quot;&quot;</span></span>
+<span class="line" id="L309"><span class="ln">309</span>    log_t, log_r, zs = table[<span class='hn'>0</span>], table[<span class='hn'>1</span>], table[<span class='hn'>2</span>]</span>
+<span class="line" id="L310"><span class="ln">310</span>    lr = log_density - <span class='hn'>3.0</span> * log_temperature + <span class='hn'>18.0</span></span>
+<span class="line" id="L311"><span class="ln">311</span>    ir = <a href="#def-_bracket" title="_bracket in pyrec/physics/aesopus.py">_bracket</a>(log_r, lr)</span>
+<span class="line" id="L312"><span class="ln">312</span>    it = <a href="#def-_bracket" title="_bracket in pyrec/physics/aesopus.py">_bracket</a>(log_t, log_temperature)</span>
+<span class="line" id="L313"><span class="ln">313</span>    <span class='hk'>if</span> ir &lt; <span class='hn'>0</span> <span class='hk'>or</span> it &lt; <span class='hn'>0</span>:</span>
+<span class="line" id="L314"><span class="ln">314</span>        <span class='hk'>return</span> <span class='hn'>0.0</span>, <span class='hn'>0.0</span>, <span class='hn'>0.0</span>, <span class='hk'>False</span></span>
+<span class="line" id="L315"><span class="ln">315</span>    nz = zs.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L316"><span class="ln">316</span>    <span class='hk'>if</span> nz == <span class='hn'>1</span> <span class='hk'>or</span> z &lt;= zs[<span class='hn'>0</span>]:</span>
+<span class="line" id="L317"><span class="ln">317</span>        f, dr, dt = <a href="#def-_one_z" title="_one_z in pyrec/physics/aesopus.py">_one_z</a>(table, <span class='hn'>0</span>, lr, log_temperature, x, composition, ir, it, cubic)</span>
+<span class="line" id="L318"><span class="ln">318</span>        <span class='hk'>return</span> f, dr, dt, <span class='hk'>True</span></span>
+<span class="line" id="L319"><span class="ln">319</span>    <span class='hk'>if</span> z &gt;= zs[nz - <span class='hn'>1</span>]:</span>
+<span class="line" id="L320"><span class="ln">320</span>        f, dr, dt = <a href="#def-_one_z" title="_one_z in pyrec/physics/aesopus.py">_one_z</a>(table, nz - <span class='hn'>1</span>, lr, log_temperature, x, composition, ir, it, cubic)</span>
+<span class="line" id="L321"><span class="ln">321</span>        <span class='hk'>return</span> f, dr, dt, <span class='hk'>True</span></span>
+<span class="line" id="L322"><span class="ln">322</span>    iz = <span class='hn'>0</span></span>
+<span class="line" id="L323"><span class="ln">323</span>    <span class='hk'>while</span> zs[iz + <span class='hn'>1</span>] &lt; z:</span>
+<span class="line" id="L324"><span class="ln">324</span>        iz += <span class='hn'>1</span></span>
+<span class="line" id="L325"><span class="ln">325</span>    w = (np.log10(z) - np.log10(zs[iz])) / (np.log10(zs[iz + <span class='hn'>1</span>]) - np.log10(zs[iz]))</span>
+<span class="line" id="L326"><span class="ln">326</span>    f0, r0, t0 = <a href="#def-_one_z" title="_one_z in pyrec/physics/aesopus.py">_one_z</a>(table, iz, lr, log_temperature, x, composition, ir, it, cubic)</span>
+<span class="line" id="L327"><span class="ln">327</span>    f1, r1, t1 = <a href="#def-_one_z" title="_one_z in pyrec/physics/aesopus.py">_one_z</a>(table, iz + <span class='hn'>1</span>, lr, log_temperature, x, composition, ir, it, cubic)</span>
+<span class="line" id="L328"><span class="ln">328</span>    <span class='hk'>return</span> (<span class='hn'>1</span> - w) * f0 + w * f1, (<span class='hn'>1</span> - w) * r0 + w * r1, (<span class='hn'>1</span> - w) * t0 + w * t1, <span class='hk'>True</span></span>
+<span class="line" id="L329"><span class="ln">329</span></span>
+<span class="line" id="L330"><span class="ln">330</span></span>
+<span class="line" id="L331"><span class="ln">331</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L332"><span class="ln">332</span><span class='hk'>def</span> _combine(tab_f, tab_r, tab_t, inside, yrec, log_temperature, t_low, t_high):</span>
+<span class="line" id="L333"><span class="ln">333</span>    <span class='hs'>&quot;&quot;&quot;The family&#x27;s result from the table&#x27;s and YREC&#x27;s: the table below t_low, YREC&#x27;s above t_high, between YREC&#x27;s</span></span>
+<span class="line" id="L334"><span class="ln">334</span><span class='hs'>    own ramp (getopac&#x27;s GETOPAC_RAMP: kappa and its derivatives weighted linearly in log T, the weight</span></span>
+<span class="line" id="L335"><span class="ln">335</span><span class='hs'>    (log T - t_low) / (t_high - t_low) on YREC&#x27;s); YREC&#x27;s where the table does not reach.&quot;&quot;&quot;</span></span>
+<span class="line" id="L336"><span class="ln">336</span>    kap_y, logk_y, qod_y, qot_y = yrec</span>
+<span class="line" id="L337"><span class="ln">337</span>    <span class='hk'>if</span> <span class='hk'>not</span> inside <span class='hk'>or</span> log_temperature &gt;= t_high:</span>
+<span class="line" id="L338"><span class="ln">338</span>        <span class='hk'>return</span> kap_y, logk_y, qod_y, qot_y</span>
+<span class="line" id="L339"><span class="ln">339</span>    sqod = tab_r                                  <span class='hc'># dlnk/dlnrho = dlogk/dlogR at fixed T</span></span>
+<span class="line" id="L340"><span class="ln">340</span>    sqot = tab_t - <span class='hn'>3.0</span> * tab_r                    <span class='hc'># dlnk/dlnT = dlogk/dlogT - 3 dlogk/dlogR</span></span>
+<span class="line" id="L341"><span class="ln">341</span>    so = <span class='hn'>10.0</span> ** tab_f</span>
+<span class="line" id="L342"><span class="ln">342</span>    <span class='hk'>if</span> log_temperature &lt; t_low:</span>
+<span class="line" id="L343"><span class="ln">343</span>        <span class='hk'>return</span> so, tab_f, sqod, sqot</span>
+<span class="line" id="L344"><span class="ln">344</span>    w = (log_temperature - t_low) / (t_high - t_low)</span>
+<span class="line" id="L345"><span class="ln">345</span>    o = w * kap_y + (<span class='hn'>1.0</span> - w) * so</span>
+<span class="line" id="L346"><span class="ln">346</span>    <span class='hk'>return</span> o, np.log10(o), w * qod_y + (<span class='hn'>1.0</span> - w) * sqod, w * qot_y + (<span class='hn'>1.0</span> - w) * sqot</span>
+<span class="line" id="L347"><span class="ln">347</span></span>
+<span class="line" id="L348"><span class="ln">348</span></span>
+<span class="line" id="L349"><span class="ln">349</span><span class='hk'>class</span> AesopusOpacity(Opacity):</span>
+<span class="line" id="L350"><span class="ln">350</span>    <span class='hs'>&quot;&quot;&quot;YREC&#x27;s opacity with an ÆSOPUS table at low temperature (the module&#x27;s docstring for the table).</span></span>
+<span class="line" id="L351"><span class="ln">351</span></span>
+<span class="line" id="L352"><span class="ln">352</span><span class='hs'>    Below t_low (default YREC&#x27;s TMOLMIN, where YREC&#x27;s opacity is its molecular table alone) the opacity is the</span></span>
+<span class="line" id="L353"><span class="ln">353</span><span class='hs'>    table&#x27;s; above t_high (default TMOLMAX, where YREC&#x27;s is OPAL&#x27;s alone) it is YREC&#x27;s; between, YREC&#x27;s own ramp</span></span>
+<span class="line" id="L354"><span class="ln">354</span><span class='hs'>    from its molecular tables to OPAL&#x27;s (kappa linear in log T), with the table in place of the molecular one and</span></span>
+<span class="line" id="L355"><span class="ln">355</span><span class='hs'>    YREC&#x27;s whole opacity at the other end. Where the point&#x27;s log R or</span></span>
+<span class="line" id="L356"><span class="ln">356</span><span class='hs'>    log T is outside the table, YREC&#x27;s opacity. The family keeps the default&#x27;s `serves`, so that the compiled</span></span>
+<span class="line" id="L357"><span class="ln">357</span><span class='hs'>    chains send it the points YREC&#x27;s kernel serves, and `plain` the others.</span></span>
+<span class="line" id="L358"><span class="ln">358</span></span>
+<span class="line" id="L359"><span class="ln">359</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L360"><span class="ln">360</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L361"><span class="ln">361</span><span class='hs'>    table : AesopusTable, or a path to a MESA AESOPUS file (.h5) or to a folder of the table&#x27;s NPY files.</span></span>
+<span class="line" id="L362"><span class="ln">362</span><span class='hs'>    t_low, t_high : float, optional</span></span>
+<span class="line" id="L363"><span class="ln">363</span><span class='hs'>        The ramp&#x27;s ends in log10 T (K); default YREC&#x27;s TMOLMIN and TMOLMAX.</span></span>
+<span class="line" id="L364"><span class="ln">364</span><span class='hs'>    interpolation : &#x27;cubic&#x27; or &#x27;linear&#x27;</span></span>
+<span class="line" id="L365"><span class="ln">365</span><span class='hs'>        In log R and log T (the module&#x27;s docstring).</span></span>
+<span class="line" id="L366"><span class="ln">366</span></span>
+<span class="line" id="L367"><span class="ln">367</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L368"><span class="ln">368</span></span>
+<span class="line" id="L369"><span class="ln">369</span>    WRAPS: ClassVar[<span class='hb'>dict</span>[<span class='hb'>str</span>, <span class='hb'>tuple</span>[<span class='hb'>str</span>, ...]]] = {<span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>getopac.f:getopac</span><span class='hs'>&quot;</span>,), <span class='hs'>&quot;</span><span class='hs'>plain</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>getopac.f:getopac</span><span class='hs'>&quot;</span>,)}</span>
+<span class="line" id="L370"><span class="ln">370</span></span>
+<span class="line" id="L371"><span class="ln">371</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, table, t_low: <span class='hb'>float</span> | <span class='hk'>None</span> = <span class='hk'>None</span>, t_high: <span class='hb'>float</span> | <span class='hk'>None</span> = <span class='hk'>None</span>, interpolation: <span class='hb'>str</span> = <span class='hs'>&#x27;</span><span class='hs'>cubic</span><span class='hs'>&#x27;</span>):</span>
+<span class="line" id="L372"><span class="ln">372</span>        <span class='hb'>super</span>().__init__()</span>
+<span class="line" id="L373"><span class="ln">373</span>        <span class='hk'>if</span> <span class='hk'>not</span> <span class='hb'>isinstance</span>(table, AesopusTable):</span>
+<span class="line" id="L374"><span class="ln">374</span>            p = Path(table)</span>
+<span class="line" id="L375"><span class="ln">375</span>            table = AesopusTable.<a href="#def-AesopusTable.load" title="AesopusTable.load in pyrec/physics/aesopus.py">load</a>(p) <span class='hk'>if</span> p.is_dir() <span class='hk'>else</span> <a href="#def-read_h5" title="read_h5 in pyrec/physics/aesopus.py">read_h5</a>(p)</span>
+<span class="line" id="L376"><span class="ln">376</span>        <span class='hk'>if</span> interpolation <span class='hk'>not</span> <span class='hk'>in</span> (<span class='hs'>&#x27;</span><span class='hs'>cubic</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>linear</span><span class='hs'>&#x27;</span>):</span>
+<span class="line" id="L377"><span class="ln">377</span>            <span class='hk'>raise</span> ValueError(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>interpolation: </span><span class='hs'>&#x27;</span><span class='hs'>cubic</span><span class='hs'>&#x27;</span><span class='hs'> or </span><span class='hs'>&#x27;</span><span class='hs'>linear</span><span class='hs'>&#x27;</span><span class='hs'>, not </span><span class='hs'>{</span>interpolation<span class='hs'>!r}</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L378"><span class="ln">378</span>        <span class='hb'>self</span>.table = <a href="#def-AesopusTable" title="AesopusTable in pyrec/physics/aesopus.py">AesopusTable</a>(*(np.ascontiguousarray(a, dtype=np.float64) <span class='hk'>for</span> a <span class='hk'>in</span> <a href="#def-AesopusTable" title="AesopusTable in pyrec/physics/aesopus.py">AesopusTable</a>(*table).per_z()))</span>
+<span class="line" id="L379"><span class="ln">379</span>        <span class='hb'>self</span>.t_low, <span class='hb'>self</span>.t_high, <span class='hb'>self</span>.interpolation = t_low, t_high, interpolation</span>
+<span class="line" id="L380"><span class="ln">380</span></span>
+<span class="line" id="L381"><span class="ln">381</span>    <span class='hk'>def</span> _ramp(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>[<span class='hb'>float</span>, <span class='hb'>float</span>]:</span>
+<span class="line" id="L382"><span class="ln">382</span>        <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> nmlpar_mod</span>
+<span class="line" id="L383"><span class="ln">383</span>        lo = nmlpar_mod.tmolmin <span class='hk'>if</span> <span class='hb'>self</span>.t_low <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>else</span> <span class='hb'>self</span>.t_low</span>
+<span class="line" id="L384"><span class="ln">384</span>        hi = nmlpar_mod.tmolmax <span class='hk'>if</span> <span class='hb'>self</span>.t_high <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>else</span> <span class='hb'>self</span>.t_high</span>
+<span class="line" id="L385"><span class="ln">385</span>        <span class='hk'>return</span> <span class='hb'>float</span>(lo), <span class='hb'>float</span>(hi)</span>
+<span class="line" id="L386"><span class="ln">386</span></span>
+<span class="line" id="L387"><span class="ln">387</span>    @staticmethod</span>
+<span class="line" id="L388"><span class="ln">388</span>    @accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L389"><span class="ln">389</span>    <span class='hk'>def</span> point(log_density, log_temperature, x, z, composition, ionization, data):</span>
+<span class="line" id="L390"><span class="ln">390</span>        d, table, par = data</span>
+<span class="line" id="L391"><span class="ln">391</span>        kap, logk, qod, qot, status = _default_point(log_density, log_temperature, x, z, composition, ionization, d)</span>
+<span class="line" id="L392"><span class="ln">392</span>        <span class='hk'>if</span> status != <span class='hn'>0</span> <span class='hk'>or</span> log_temperature &gt;= par[<span class='hn'>1</span>]:</span>
+<span class="line" id="L393"><span class="ln">393</span>            <span class='hk'>return</span> kap, logk, qod, qot, status</span>
+<span class="line" id="L394"><span class="ln">394</span>        f, r, t, inside = <a href="#def-evaluate" title="evaluate in pyrec/physics/aesopus.py">evaluate</a>(table, log_density, log_temperature, x, z, composition, par[<span class='hn'>2</span>] &gt; <span class='hn'>0.5</span>)</span>
+<span class="line" id="L395"><span class="ln">395</span>        kap, logk, qod, qot = <a href="#def-_combine" title="_combine in pyrec/physics/aesopus.py">_combine</a>(f, r, t, inside, (kap, logk, qod, qot), log_temperature, par[<span class='hn'>0</span>], par[<span class='hn'>1</span>])</span>
+<span class="line" id="L396"><span class="ln">396</span>        <span class='hk'>return</span> kap, logk, qod, qot, status</span>
+<span class="line" id="L397"><span class="ln">397</span></span>
+<span class="line" id="L398"><span class="ln">398</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>):</span>
+<span class="line" id="L399"><span class="ln">399</span>        lo, hi = <span class='hb'>self</span>.<a href="#def-AesopusOpacity._ramp" title="AesopusOpacity._ramp in pyrec/physics/aesopus.py">_ramp</a>()</span>
+<span class="line" id="L400"><span class="ln">400</span>        par = np.array([lo, hi, <span class='hn'>1.0</span> <span class='hk'>if</span> <span class='hb'>self</span>.interpolation == <span class='hs'>&#x27;</span><span class='hs'>cubic</span><span class='hs'>&#x27;</span> <span class='hk'>else</span> <span class='hn'>0.0</span>])</span>
+<span class="line" id="L401"><span class="ln">401</span>        <span class='hk'>return</span> (<span class='hb'>super</span>().kernel_args(), <span class='hb'>tuple</span>(<span class='hb'>self</span>.table), par)</span>
+<span class="line" id="L402"><span class="ln">402</span></span>
+<span class="line" id="L403"><span class="ln">403</span>    <span class='hk'>def</span> kernel_args_out(<span class='hb'>self</span>, data) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L404"><span class="ln">404</span>        <span class='hb'>super</span>().kernel_args_out(data[<span class='hn'>0</span>])</span>
+<span class="line" id="L405"><span class="ln">405</span></span>
+<span class="line" id="L406"><span class="ln">406</span>    <span class='hk'>def</span> plain(<span class='hb'>self</span>, log_density, log_temperature, x, z, composition, ionization):</span>
+<span class="line" id="L407"><span class="ln">407</span>        yrec = <span class='hb'>tuple</span>(<span class='hb'>float</span>(v) <span class='hk'>for</span> v <span class='hk'>in</span> <span class='hb'>super</span>().plain(log_density, log_temperature, x, z, composition, ionization))</span>
+<span class="line" id="L408"><span class="ln">408</span>        lo, hi = <span class='hb'>self</span>.<a href="#def-AesopusOpacity._ramp" title="AesopusOpacity._ramp in pyrec/physics/aesopus.py">_ramp</a>()</span>
+<span class="line" id="L409"><span class="ln">409</span>        <span class='hk'>if</span> log_temperature &gt;= hi:</span>
+<span class="line" id="L410"><span class="ln">410</span>            <span class='hk'>return</span> yrec</span>
+<span class="line" id="L411"><span class="ln">411</span>        f, r, t, inside = <a href="#def-evaluate" title="evaluate in pyrec/physics/aesopus.py">evaluate</a>(<span class='hb'>tuple</span>(<span class='hb'>self</span>.table), <span class='hb'>float</span>(log_density), <span class='hb'>float</span>(log_temperature), <span class='hb'>float</span>(x), <span class='hb'>float</span>(z),</span>
+<span class="line" id="L412"><span class="ln">412</span>                                   np.ascontiguousarray(composition, dtype=np.float64), <span class='hb'>self</span>.interpolation == <span class='hs'>&#x27;</span><span class='hs'>cubic</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L413"><span class="ln">413</span>        <span class='hk'>return</span> <span class='hb'>tuple</span>(<span class='hb'>float</span>(v) <span class='hk'>for</span> v <span class='hk'>in</span> <a href="#def-_combine" title="_combine in pyrec/physics/aesopus.py">_combine</a>(f, r, t, inside, yrec, <span class='hb'>float</span>(log_temperature), lo, hi))</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

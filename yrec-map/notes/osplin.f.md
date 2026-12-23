@@ -3,16 +3,14 @@
 **Purpose.** Interpolation by a shape-preserving osculatory quadratic spline, from ACM Algorithm 574 (D. F. McAllister and J. A. Roulier, ACM Transactions on Mathematical Software, September 1981), as the header says. It interpolates the table `(XTAB, YTAB)` of `N` points to the `K` abscissas `XVAL`, and returns the values in `YVAL`.
 
 **How it fits.**
-- **Who calls it:** the routines that move quantities between the model grid and an equally spaced grid: [MIXCOM](https://github.com/yreclab/yrec/blob/7be4133/src/mixcom.f#L2-L203), [MIXGRID](https://github.com/yreclab/yrec/blob/7be4133/src/mixgrid.f#L2-L167), [ROTGRID](https://github.com/yreclab/yrec/blob/7be4133/src/rotgrid.f#L2-L285), [GETGRID](getgrid.f.md#getgrid), [EQ2MOD](eq2mod.f.md#eq2mod) and [HPOINT](hpoint.f.md#hpoint).
+- **Who calls it:** the routines that move quantities between the model grid and an equally spaced grid: [MIXCOM](https://github.com/yreclab/yrec/blob/9568e13/src/mixcom.f#L2-L203), [MIXGRID](https://github.com/yreclab/yrec/blob/9568e13/src/mixgrid.f#L2-L167), [ROTGRID](https://github.com/yreclab/yrec/blob/9568e13/src/rotgrid.f#L2-L285), [GETGRID](getgrid.f.md#getgrid), [EQ2MOD](eq2mod.f.md#eq2mod) and [HPOINT](hpoint.f.md#hpoint).
 - **What it calls:** [SLOPES](slopes.f.md#slopes) (the derivatives $`m_i`$ at the data points) and [MEVAL](meval.f.md#meval) (the evaluation; `EPS` $`=10^{-4}`$ is a relative error tolerance passed on to MEVAL's internal routine `CHOOSE`).
 
 **The method.** The spline is made of quadratic pieces, with one or two knots added between data points where needed (`CASES`, `CHOOSE`), matches the values and the slopes $`m_i`$ at the data, and preserves the data's monotonicity and convexity wherever the data allow (hence "shape-preserving"); the details are in `SLOPES` and `MEVAL`. That is why it is used to move the diffusion coefficients, $`\Omega`$ and the abundances between grids: it does not overshoot, so regridding creates no new extrema, negative coefficients or negative abundances. The arrays are dimensioned `JSON` (from `DIMENSIONS_MOD`), the model's maximum number of shells.
 
-**Changed since `rp_1`.** Declarations only: `JSON` from `DIMENSIONS_MOD` instead of a local `PARAMETER`, `IMPLICIT NONE`.
-
 ## Bugs, by priority
 
-1. **(never occurred)** **MEVAL's error code is ignored.** ([line 47](https://github.com/yreclab/yrec/blob/7be4133/src/osplin.f#L47); [meval.f, lines 93–98](https://github.com/yreclab/yrec/blob/7be4133/src/meval.f#L93-L98)) `MEVAL` returns `ERR` = 2 when `XVAL` is not nondecreasing, and then returns without setting `YVAL`; `ERR` = 1 marks extrapolation, which is expected. `OSPLIN` does not check `ERR`, so with points of evaluation out of order the caller gets whatever `YVAL` held, without a message. Correct while every caller passes ordered points (the new mass grid, the equally spaced grids), which was not traced for each of the six callers.
+1. **(never occurred)** **MEVAL's error code is ignored.** ([line 47](https://github.com/yreclab/yrec/blob/9568e13/src/osplin.f#L47); [meval.f, lines 93–98](https://github.com/yreclab/yrec/blob/9568e13/src/meval.f#L93-L98)) `MEVAL` returns `ERR` = 2 when `XVAL` is not nondecreasing, and then returns without setting `YVAL`; `ERR` = 1 marks extrapolation, which is expected. `OSPLIN` does not check `ERR`, so with points of evaluation out of order the caller gets whatever `YVAL` held, without a message. Correct while every caller passes ordered points (the new mass grid, the equally spaced grids), which was not traced for each of the six callers.
 
     **A possible fix:**
 

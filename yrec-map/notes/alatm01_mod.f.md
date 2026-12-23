@@ -9,5 +9,3 @@
 - `LOldNextGen`: the file's format, set and not read elsewhere.
 
 Read by [`ALTABINIT`](altabinit.f.md#altabinit) (the table's limits), [`ALPRINT`](alprint.f.md#alprint), and [`ALSURFP`](alsurfp.f.md#alsurfp) (the interpolation).
-
-**Changed since `rp_1`.** New file: `COMMON/ALATM01/` as a module.

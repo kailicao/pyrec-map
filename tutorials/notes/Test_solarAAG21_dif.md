@@ -2,9 +2,9 @@
 
 Case `Test_solarAAG21_dif` of YREC's test suite, run by PyREC from its YAML configuration.
 
-**What it teaches.** "The base case, with diffusion turned on and the AAG21 mixture" (`testsuite.md`): opacity tables for the Asplund et al. 2021 mixture (`FLIV95 = …/op05/AAG2021zx0.0187.tab`), a lower metallicity, and the isotope ratios set (`ISETISO = 1`). The namelist sets `ISETMIX = 1` but leaves `AMIX = 'AAG21'` commented out, so PARMIN's default `'GS98'` applies ([parmin.f, line 509](https://github.com/yreclab/yrec/blob/7be4133/src/parmin.f#L509)); whether the case means it is open.
+**What it teaches.** "The base case, with diffusion turned on and the AAG21 mixture" (`testsuite.md`): opacity tables for the Asplund et al. 2021 mixture (`FLIV95 = …/op05/AAG2021zx0.0187.tab`), a lower metallicity, and the isotope ratios set (`ISETISO = 1`). The namelist sets `ISETMIX = 1` but leaves `AMIX = 'AAG21'` commented out, so PARMIN's default `'GS98'` applies ([parmin.f, line 509](https://github.com/yreclab/yrec/blob/9568e13/src/parmin.f#L509)); whether the case means it is open.
 
-**Length.** About 1,200 models, to 4.568 Gyr (pyrec-map's page of `parmin.f`, bug 2).
+**Length.** About 1,200 models, to 4.568 Gyr.
 
 **Beyond the ZAMS case** (what this case runs that 1.1's run does not reach, read from the namelists and YREC's source): the pulsation output (`LPULSE`), the core fitting point and extra iterations (`LCORE`, `NITER3`, `NITER4`), phase changes without a switch (a brief convective core early on the main sequence), and diffusion and settling.
 
@@ -125,4 +125,4 @@ tu.plot_vs_age(track, ['B8_neut', 'Be7_neut'])
 
 Run with `ISETMIX = 0` and compare: what the mixture switch changes.
 
-A setting given as a list in the YAML becomes a grid axis: `pyrec.run` then runs one model per value.
+A setting becomes a grid axis when its values are given as a list one level deeper than the setting: a per-kind-card setting, already a list, as a list of lists (`convection: {mixing_length: [[1.6, 1.6], [1.8, 1.8]]}`), and a member under `unmapped` as `{axis: [...]}`, its name in lower case (`unmapped: {s0_1_1: {axis: [4.01e-22, 4.09e-22]}}`). `pyrec.run` then runs one model per value. The exercises use YREC's names; the schema in `pyrec/config.py` gives each setting's YAML key beside its YREC name (`CMIXLA` is `convection.mixing_length`), and a member the schema does not map goes under `unmapped`.

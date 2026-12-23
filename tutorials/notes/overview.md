@@ -1,6 +1,6 @@
 # Tutorials
 
-PyREC's 52 tutorial notebooks, one for each case of YREC's test suite that has a YAML configuration. Each runs its case from YAML with pyrec's object-oriented version, compares every output file with a run of YREC's Fortran, and draws the plots that the case teaches with. The notebooks are in pyrec's repository (`tutorials/`, on its main branch), stored unexecuted; these pages show their text and code.
+PyREC's 64 tutorial notebooks, one for each case of YREC's test suite that has a YAML configuration. Each runs its case from YAML with pyrec's object-oriented version, compares every output file with a run of YREC's Fortran, and draws the plots that the case teaches with. The notebooks are in pyrec's repository (`tutorials/`, on its main branch), stored unexecuted; these pages show their text and code.
 
 - [1.1 A Sun-like star from its birthline to the ZAMS](SamplelowerMS_m1p0fehp0p0GS98_base_ZAMS.md) (`SamplelowerMS_m1p0feh+0p0GS98_base_ZAMS`)
 - [1.2 The standard solar model to the Sun's age](Test_solarGS98_base.md) (`Test_solarGS98_base`)
@@ -8,6 +8,8 @@ PyREC's 52 tutorial notebooks, one for each case of YREC's test suite that has a
 - [2.2 The Yale equation of state](Test_solarGS98_yaleeos.md) (`Test_solarGS98_yaleeos`)
 - [2.3 A Kurucz model atmosphere](Test_solarGS98_kurucz.md) (`Test_solarGS98_kurucz`)
 - [2.4 An Allard (NextGen) model atmosphere](Test_solarGS98_allard.md) (`Test_solarGS98_allard`)
+- [2.5 Krishna Swamy's $`T`$–$`\tau`$ relation](Test_solarGS98_KS_TAMS.md) (`Test_solarGS98_KS_TAMS`)
+- [2.6 The Castelli–Kurucz model atmospheres](Test_solarGS98_KuruczCastelli_TAMS.md) (`Test_solarGS98_KuruczCastelli_TAMS`)
 - [3.1 A 1 M☉ star to core hydrogen exhaustion](Test_m1p0fehp0p0GS98_base_TAMS.md) (`Test_m1p0feh+0p0GS98_base_TAMS`)
 - [3.2 A fully convective 0.3 M☉ star to the ZAMS](Test_m0p3fehp0p0GS98_base_ZAMS.md) (`Test_m0p3feh+0p0GS98_base_ZAMS`)
 - [3.3 The 0.3 M☉ star to the TAMS](Test_m0p3fehp0p0GS98_base_TAMS.md) (`Test_m0p3feh+0p0GS98_base_TAMS`)
@@ -19,6 +21,9 @@ PyREC's 52 tutorial notebooks, one for each case of YREC's test suite that has a
 - [4.2 The Yale equation of state](Test_m0p3fehp0p0GS98_yaleeos_ZAMS.md) (`Test_m0p3feh+0p0GS98_yaleeos_ZAMS`)
 - [4.3 An Allard atmosphere at 0.3 M☉](Test_m0p3fehp0p0GS98_allard_ZAMS.md) (`Test_m0p3feh+0p0GS98_allard_ZAMS`)
 - [4.4 An Allard atmosphere at 0.1 M☉](Test_m0p1fehp0p0GS98_allard_ZAMS.md) (`Test_m0p1feh+0p0GS98_allard_ZAMS`)
+- [4.5 An Allard atmosphere at [Fe/H] = +0.5](Test_m0p3fehp0p5GS98_Allard_ZAMS.md) (`Test_m0p3feh+0p5GS98_Allard_ZAMS`)
+- [4.6 An Allard atmosphere at [Fe/H] = −0.5](Test_m0p3feh-0p5GS98_Allard_ZAMS.md) (`Test_m0p3feh-0p5GS98_Allard_ZAMS`)
+- [4.7 An Allard atmosphere at [Fe/H] = −1.0](Test_m0p3feh-1p0GS98_Allard_ZAMS.md) (`Test_m0p3feh-1p0GS98_Allard_ZAMS`)
 - [5.1 Spots on a 1 M☉ star](Test_m1p0fehp0p0GS98_spot25_ZAMS.md) (`Test_m1p0feh+0p0GS98_spot25_ZAMS`)
 - [5.2 Spots on a fully convective star](Test_m0p3fehp0p0GS98_spot25_ZAMS.md) (`Test_m0p3feh+0p0GS98_spot25_ZAMS`)
 - [5.3 Spots at 0.1 M☉](Test_m0p1fehp0p0GS98_spot25_ZAMS.md) (`Test_m0p1feh+0p0GS98_spot25_ZAMS`)
@@ -54,3 +59,10 @@ PyREC's 52 tutorial notebooks, one for each case of YREC's test suite that has a
 - [10.1 Differentially rotating radiative regions](Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI0.md) (`Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI0`)
 - [10.2 Solid-body rotation throughout](Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI1.md) (`Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI1`)
 - [10.3 A solid core locked to the convection zone's base](Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI3cz2.md) (`Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_RGp2diffrotI3cz2`)
+- [E.1 Nuclear reaction rates: a 1 M☉ star from the birthline to the ZAMS](Test_m1000_feh0_noGSstdpp_ZAMS.md) (`Test_m1000_feh0_noGSstdpp_ZAMS`)
+- [E.2 A standard solar model without settling](Test_solar_noGS_norot.md) (`Test_solar_noGS_norot`)
+- [E.3 A starting model: from a seed to a luminous Hayashi-track model](m1000gs98z018804_prems.md) (`m1000gs98z018804_prems`)
+- [E.4 From a starting model to the deuterium-burning birthline](m1000gs98z018804_Dbl.md) (`m1000gs98z018804_Dbl`)
+- [E.5 From the birthline to the ZAMS](Test_m1000_feh0_noGS_ZAMS.md) (`Test_m1000_feh0_noGS_ZAMS`)
+- [E.6 Core helium burning of a solar-mass star](Solar_m1p0fehp0p0_PARSEC_TAHB.md) (`Solar_m1p0feh+0p0_PARSEC_TAHB`)
+- [E.7 A rotating 3 M☉ star to the end of the main sequence](Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_TAMS.md) (`Test_3Msolar_GS_rot_gray_OPALSCV_SF2_GS98_OP_CF10_TAMS`)

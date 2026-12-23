@@ -6,8 +6,6 @@
 
 **The method.** The tridiagonal system for the second derivatives $`y''_i`$ of a natural spline ($`y''_1 = y''_4 = 0`$), solved by forward elimination and back-substitution.
 
-**Changed since `rp_1`.** Declarations only: `IMPLICIT NONE` with explicit declarations.
-
 ### KSPLINE
 
 Natural cubic spline on 4 points: returns $`y''`$ in `Y2`.

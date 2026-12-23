@@ -26,11 +26,11 @@ For each family alone: the static methods a plain family replaces (with no famil
 
 | Family | Static methods replaced | Kernels in Python | Chains that fall back | Crossings | Fortran time in routines wholly in Python | pyrec's profile, routines affected |
 | --- | --- | ---: | --- | ---: | ---: | --- |
-| `eos` | `pyrec.physics.eos.EOS.point`, `pyrec.physics.eos.EOS.update_hints` | 13 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
-| `opacity` | `pyrec.physics.opacity.Opacity.point` | 12 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 12 | 0.04 s (1%) | envint 4.94 s, coefft 4.14 s |
-| `atmosphere` | `qatm._qatm_k`, `qenv._qenv_k` | 8 | `envint._atm_loop_k`, `envint._env_loop_k` | 7 | 0.04 s (1%) | envint 4.94 s |
+| `eos` | `pyrec.physics.eos.EOS.point`, `pyrec.physics.eos.EOS.update_hints` | 13 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 14 | 0.02 s (0%) | envint 4.94 s, coefft 4.14 s |
+| `opacity` | `pyrec.physics.opacity.Opacity.point` | 12 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 14 | 0.02 s (0%) | envint 4.94 s, coefft 4.14 s |
+| `atmosphere` | `qatm._qatm_k`, `qenv._qenv_k` | 8 | `envint._atm_loop_k`, `envint._env_loop_k` | 9 | 0.02 s (0%) | envint 4.94 s |
 | `network` | `pyrec.physics.network.Network.point`, `pyrec.physics.network.Network.serves` | 3 | `coefft._coefft_nb` | 6 | 0.00 s (0%) | coefft 4.14 s |
-| `convection` | `pyrec.physics.convection.Convection.point` | 10 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 13 | 0.03 s (1%) | envint 4.94 s, coefft 4.14 s |
+| `convection` | `pyrec.physics.convection.Convection.point` | 10 | `coefft._coefft_nb`, `envint._atm_loop_k`, `envint._env_loop_k`, `physic._physic_nb` | 14 | 0.02 s (0%) | envint 4.94 s, coefft 4.14 s |
 | `diffusion` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
 | `rotation` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
 | `mass_loss` | none: a stage family, plain Python that calls compiled kernels | 0 | none | 0 | | |
@@ -74,19 +74,11 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
   - (plain Python in the driver; no kernel)
 - **start. `numerics.timestep.ages`** (no pyrec routine): start = state.copy()
   - (a copy of the State's arrays; no kernel)
-- **mass_loss. `physics.mass_loss`** (massloss): massloss (main.f 771-775)
-  - [C] `eos`
-    - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
-    - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
-    - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
-  - [P] `mass_loss`
-    - [P] plain: massloss
-  - [C] `utilities`
-    - [C] `interp._interp_nb` from interp: chain of 1 kernel
-    - [C] `kspline._kspline_nb` from kspline: chain of 1 kernel
-    - [C] `ksplint._ksplint_nb` from ksplint: chain of 1 kernel
-- **composition. `physics.network.save_start`, `advance_composition` (which calls `convection.mixing_flags`, `convection.zones`, `network.burn`, `convection.semiconvection`, `convection.mix_zones_mean`, `diffusion`, `network.renormalize`, `network.burn_deuterium`), `numerics.timestep.advance_age`** (mix, convec, sconvec): the start composition saved; mix (advance_composition: MIX at level 1 through the convection, network, and diffusion families): burning, mixing, settling over the step; the age (main.f 776-791)
-  - [C] `eos`
+- **mass_loss. no family** (main.step): massloss (main.f 771-775)
+  - (not reached in the 1 M☉ run)
+- **composition. `physics.network.save_start`, `advance_composition` (which calls `convection.mixing_flags`, `convection.zones`, `convection.mixing_coefficients_before_burning`, `network.burn`, `convection.semiconvection`, `convection.mix_zones_mean`, `convection.mixing_coefficients`, `diffusion`, `network.renormalize`, `network.burn_deuterium`), `numerics.timestep.advance_age`** (mix, convec, sconvec): the start composition saved; mix (advance_composition: MIX at level 1 through the convection, network, and diffusion families): burning, mixing, settling over the step; the age (main.f 776-791)
+  - [C/P] `eos` (pyrec: readcoeos06 0.66 s)
+    - [P] plain: readcoeos06
     - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
     - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
     - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
@@ -95,7 +87,7 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `simeqc._simeqc_nb` from simeqc: chain of 1 kernel
   - [C/P] `convection` (pyrec: mix 0.18 s)
     - [P] plain: convec, oversh, hsubp
-    - [C] `mix._mix_burn_nb` from mix: chain of 18 kernels; reaches network
+    - [C] `mix._mix_burn_nb` from mix: chain of 19 kernels; reaches network
     - [C] `mix._mix_clean_nb` from mix: chain of 1 kernel
     - [C] `mix._mix_dburn_nb` from mix: chain of 4 kernels; reaches network
     - [C] `mix._mix_zones_mean_nb` from mix: chain of 1 kernel
@@ -106,7 +98,8 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
   - [C] `driver`
     - [C] `main._step_save_comp_nb` from main: chain of 1 kernel
 - **rezone. `numerics.rezoner`** (hpoint): hpoint (main.f 813-846)
-  - [C] `eos`
+  - [C/P] `eos` (pyrec: readcoeos06 0.66 s)
+    - [P] plain: readcoeos06
     - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
     - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
     - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
@@ -142,7 +135,8 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `splinc._splinc_nb` from splinc: chain of 1 kernel
     - [C] `splintd2._splintd2_nb` from splintd2: chain of 1 kernel
 - **structure. `physics.network.light_elements_start`, `numerics.solver` (which calls `solver.prepare`, `solver.first_guess`, `solver.level`, `solver.store_rates`, `solver.rotation_iteration`)** (lirate88, crrect, mix, convec, sconvec, mixcz, getw, fpft): lirate88 (light elements at the start); crrect levels 1-4 (levels 3 and 4 with advance_composition), step_first_guess, step_store_rates, mixcz, and with rotation getw, fpft in the structure-rotation iteration (main.f 849-1060)
-  - [C] `eos`
+  - [C/P] `eos` (pyrec: readcoeos06 0.66 s)
+    - [P] plain: readcoeos06
     - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
     - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
     - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
@@ -160,9 +154,11 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `op953d._op953d_nb` from op953d: chain of 2 kernels
   - [C/P] `atmosphere` (pyrec: envint 4.94 s)
     - [P] plain: surfbc
-    - [C] `envint._atm_loop_k` from envint: chain of 81 kernels; reaches convection, eos, opacity, utilities
-    - [C] `envint._env_loop_k` from envint: chain of 81 kernels; reaches convection, eos, opacity, utilities
+    - [C] `bsstep._largest` from bsstep: chain of 1 kernel
+    - [C] `envint._atm_loop_k` from envint: chain of 83 kernels; reaches convection, eos, opacity, utilities
+    - [C] `envint._env_loop_k` from envint: chain of 83 kernels; reaches convection, eos, opacity, utilities
     - [C] `hra._hra_nb` from hra: chain of 1 kernel
+    - [C] `qatm.hopf_q` from qatm: chain of 1 kernel
   - [C] `network`
     - [C] `engeb._engeb_nb` from engeb: chain of 7 kernels
     - [C] `kemcom._kemcom_nb` from kemcom: chain of 7 kernels
@@ -170,7 +166,7 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `simeqc._simeqc_nb` from simeqc: chain of 1 kernel
   - [C/P] `convection` (pyrec: mix 0.18 s)
     - [P] plain: convec, oversh, hsubp
-    - [C] `mix._mix_burn_nb` from mix: chain of 18 kernels; reaches network
+    - [C] `mix._mix_burn_nb` from mix: chain of 19 kernels; reaches network
     - [C] `mix._mix_clean_nb` from mix: chain of 1 kernel
     - [C] `mix._mix_dburn_nb` from mix: chain of 4 kernels; reaches network
     - [C] `mix._mix_zones_mean_nb` from mix: chain of 1 kernel
@@ -196,7 +192,8 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `main._step_first_guess_nb` from main: chain of 1 kernel
     - [C] `main._step_store_rates_nb` from main: chain of 1 kernel
 - **zones. `numerics.rezoner.locate_zones`, `physics.network.light_elements_due`, `physics.convection.zones`, `physics.network.light_elements`, `numerics.rezoner.restore_fitting_point`** (findsh, convec, lirate88, liburn, getnewenv, fpft): findsh; convec, lirate88, liburn; getnewenv (main.f 1063-1097)
-  - [C] `eos`
+  - [C/P] `eos` (pyrec: readcoeos06 0.66 s)
+    - [P] plain: readcoeos06
     - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
     - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
     - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
@@ -216,7 +213,8 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `ksplint._ksplint_nb` from ksplint: chain of 1 kernel
     - [C] `ratext._ratext_nb` from ratext: chain of 1 kernel
 - **timestep. `numerics.timestep`, `numerics.timestep.counts_model`, `outputs`** (htimer, wrtout): htimer, the model number, the output (wrtout), the history row, the stopping conditions (main.f 1101-1187)
-  - [C] `eos`
+  - [C/P] `eos` (pyrec: readcoeos06 0.66 s)
+    - [P] plain: readcoeos06
     - [C] `eqscve._eqscve_nb` from eqscve: chain of 8 kernels; reaches utilities
     - [C] `eqscvg._eqscvg_nb` from eqscvg: chain of 4 kernels; reaches utilities
     - [C] `eqstat2._eqstat2_k` from eqstat2: chain of 40 kernels; reaches utilities
@@ -234,11 +232,13 @@ Under each stage, what pyrec's plain Python reaches from the stage's routines: t
     - [C] `op953d._op953d_nb` from op953d: chain of 2 kernels
   - [C/P] `atmosphere` (pyrec: envint 4.94 s)
     - [P] plain: tauintnew
-    - [C] `envint._atm_loop_k` from envint: chain of 81 kernels; reaches convection, eos, opacity, utilities
-    - [C] `envint._env_loop_k` from envint: chain of 81 kernels; reaches convection, eos, opacity, utilities
+    - [C] `bsstep._largest` from bsstep: chain of 1 kernel
+    - [C] `envint._atm_loop_k` from envint: chain of 83 kernels; reaches convection, eos, opacity, utilities
+    - [C] `envint._env_loop_k` from envint: chain of 83 kernels; reaches convection, eos, opacity, utilities
     - [C] `gettau._gettau_envelope_nb` from gettau: chain of 1 kernel
     - [C] `gettau._gettau_interior_nb` from gettau: chain of 1 kernel
     - [C] `hra._hra_nb` from hra: chain of 1 kernel
+    - [C] `qatm.hopf_q` from qatm: chain of 1 kernel
   - [C] `network`
     - [C] `eqburn._eqburn_nb` from eqburn: chain of 3 kernels
     - [C] `rates._rates_nb` from rates: chain of 5 kernels
@@ -356,6 +356,7 @@ The local families' hot paths and the kernels they call; a kernel of another fam
     |-- [C] eqstat._eqstat_forced (no-NRT) <eos>
     |-- [C] eqstat._eqstat_k (no-NRT) <eos> (a chain of 41: it calls the installed EOS.point; see `eos`)
     |-- [C] hra._hra_nb (no-NRT) <atmosphere>
+    |-- [C] qatm.hopf_q (no-NRT) <atmosphere> (see above)
     |-- [C] qenv._getopac_c (no-NRT) <atmosphere>
     |   `-- [C] pyrec.physics.opacity.Opacity.point (inline, no-NRT) <opacity> (a chain of 25; see `opacity`)
     `-- [C] qenv._opac_ok (no-NRT) <atmosphere>

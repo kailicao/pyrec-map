@@ -17,9 +17,7 @@ which the code solves by forward elimination (`SIG`, `P`, `U`) and back substitu
 
 **Design.** The arrays have the fixed size `JSON` (5000, from `DIMENSIONS_MOD`). [splinj.f](splinj.f.md) is the same routine with arrays sized `N`.
 
-> **Question** ([line 13](https://github.com/yreclab/yrec/blob/7be4133/src/splinc.f#L13); [splinj.f, line 10](https://github.com/yreclab/yrec/blob/7be4133/src/splinj.f#L10)). **Two copies.** `SPLINC` and [SPLINJ](splinj.f.md#splinj) are the same algorithm; only the array declarations differ. Could one replace the other?
-
-**Changed since `rp_1`.** Declarations only: the array size `JSON` from `DIMENSIONS_MOD`, `IMPLICIT NONE`.
+> **Question** ([line 13](https://github.com/yreclab/yrec/blob/9568e13/src/splinc.f#L13); [splinj.f, line 10](https://github.com/yreclab/yrec/blob/9568e13/src/splinj.f#L10)). **Two copies.** `SPLINC` and [SPLINJ](splinj.f.md#splinj) are the same algorithm; only the array declarations differ. Could one replace the other?
 
 ### SPLINC
 

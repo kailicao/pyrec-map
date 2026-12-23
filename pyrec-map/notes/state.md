@@ -65,7 +65,7 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `envelope_triangle_log_t` | `ts` | envelope triangle: T at the fit | log10 K | (3) | star |  |
 | `envelope_triangle_log_r` | `rs` | envelope triangle: r at the fit | log10 cm | (3) | star |  |
 | `envelope_fit_coefficients` | `cfenv` | the envelope's fit coefficients |  | (9) | star |  |
-| `starin_v` | `v` | STARIN's V |  | (12) | run | meaning not checked |
+| `envelope_mixture` | `v` | the surface mixture: mass fraction over atomic weight, 12 elements (STARIN) | mol g^-1 | (12) | run |  |
 | `mixed_zones` | `mxzone` | mixed zones (bottom, top) | shell index | (12, 2) | star |  |
 | `mixed_zones_old` | `mxzon0` | mixed zones before | shell index | (12, 2) | old |  |
 | `radiative_zones` | `mrzone` | radiative zones | shell index | (13, 2) | star |  |
@@ -76,8 +76,8 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `first_guess_log_t_rate` | `htt` | CRRECT's work array (log T) |  | (JSON) | work | read by step_store_rates: carried? |
 | `max_correction` | `hmax` | CRRECT's largest corrections |  | (4) | work |  |
 | `max_correction_shell` | `nhmax` | where they are | shell index | (4) | work |  |
-| `stored_energies` | `estore` | CRRECT's ESTORE |  | (4) | work | meaning not checked |
-| `surface_values` | `hsrf` | CRRECT's HSRF |  | (6) | work | meaning not checked |
+| `stored_envelope_point` | `estore` | log P, T, r, and m/M at one point of an envelope, from which the rezoner makes a new outer shell | log10 (dyn cm^-2, K, cm, m/M) | (4) | work |  |
+| `surface_equations` | `hsrf` | the surface equations' coefficients (log r, then L) |  | (6) | work |  |
 | `log_luminosity` | `bl` | surface luminosity | log10 L_sun |  | star |  |
 | `log_teff` | `teffl` | effective temperature | log10 K |  | star |  |
 | `mass` | `smass` | total mass | M_sun |  | star |  |
@@ -87,7 +87,7 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `timestep` | `delts` | the time step | s |  | star |  |
 | `timestep_htimer` | `deltsh` | HTIMER's time step | s |  | star |  |
 | `timestep_previous` | `delts0` | the previous time step | s |  | star |  |
-| `envelope_triangle_size` | `ftri` | the envelope triangle size |  |  | star | meaning not checked |
+| `envelope_triangle_orientation` | `ftri` | the envelope triangle's orientation: +1 or -1, changed by a flip |  |  | star |  |
 | `max_omega_change` | `dwmax` | largest change of Omega (HTIMER) |  |  | star | units |
 | `log_g` | `gl` | surface gravity (WRTOUT: CGL + STOTAL - 2 RL) | log10 cm s^-2 |  | star |  |
 | `total_angular_momentum` | `sjtot` | total angular momentum | g cm^2 s^-1 |  | star |  |
@@ -108,8 +108,8 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `n_mixed_zones` | `nzone` | CONVEC's mixed zones |  |  | star |  |
 | `n_mixed_zones_old` | `nzone0` | the same before |  |  | old |  |
 | `iterations_done` | `itdone` | CRRECT's iterations done |  |  | work |  |
-| `starin_ikut` | `ikut` | STARIN's IKUT |  |  | work | meaning not checked; name provisional |
-| `store_index` | `istore` | CRRECT's ISTORE |  |  | work | meaning not checked |
+| `unused_ikut` | `ikut` | STARIN's IKUT: set to 0 and read nowhere |  |  | work |  |
+| `stored_envelope_corner` | `istore` | the corner whose envelope gave stored_envelope_point (0: none) | corner index |  | work |  |
 | `in_atmosphere` | `latmo` | CRRECT's flag (whether an EOS call is in the atmosphere) |  |  | work |  |
 | `want_derivatives` | `lderiv` | CRRECT's flag (whether derivatives are wanted) |  |  | work |  |
 | `mixed` | `lmix` | CRRECT's flag |  |  | work |  |
@@ -127,7 +127,7 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `pulse_output` | `lsavpu` | LPULSE as read |  |  | run |  |
 | `star_calibration` | `lstar` | the star calibration's flag |  |  | run |  |
 | `star_matched` | `lpassr` | the star is matched |  |  | run |  |
-| `star_calibration_alpha` | `alri` | the star calibration's value |  |  | run |  |
+| `star_calibration_log_radius` | `alri` | the star calibration: the previous model's log R | log10 R_sun |  | run |  |
 | `pulse_last_l` | `pol1` | PDIST's last point |  |  | run |  |
 | `pulse_last_t` | `pot1` | PDIST's last point |  |  | run |  |
 | `pulse_last_age` | `poa1` | PDIST's last point |  |  | run |  |
@@ -179,6 +179,11 @@ All 153 fields, generated from the `State` class's metadata. Shapes are YREC's, 
 | `saha_guess` | `e`, `sahex1`, `sahex2` | Saha's starting guess: electrons per atom, He+ and He++ fractions (eqsaha.f's SAVE'd E, SAHEX1, SAHEX2; the translated eqsaha.sv, the kernels' ssv) |  | (3) | carried |  |
 | `structure_timestep_on` | `lptime` | whether HTIMER's structure criterion (PTIME) is on (the setting LPTIME, switched off for good near the ZAMS) |  |  | carried |  |
 | `settling_on` | `ldify` | whether gravitational settling is on (the setting LDIFY, switched off for good below XMIN) |  |  | carried |  |
+| `pulse_output_now` | `lpulse` | whether the pulsation output is written for this model (the setting LPULSE, set by PDIST, the stops, and the chosen ages) |  |  | carried |  |
+| `sound_output_now` | `lsound` | whether the sound-speed output is written (SOUND's LSOUND, set by the stops) |  |  | carried |  |
+| `shell_gradients` | `sdel` | the shells' gradients at the last COEFFT: 1 nabla_rad, 2 nabla, 3 nabla_ad |  | (3, JSON) | carried |  |
+| `shell_nuclear_energy` | `sesum` | the shells' nuclear energy generation at the last COEFFT | erg g^-1 s^-1 | (JSON) | carried |  |
+| `shell_energy_terms` | `seg` | the shells' energy terms at the last COEFFT: 1-5 fractions of the nuclear energy, 6 neutrinos, 7 gravitational |  | (7, JSON) | carried |  |
 | `solver_envelope_base_shell` | `jenv (crrect)` | the surface convection zone's base as CRRECT keeps it (its SAVE'd JENV, from MIX at levels 3 and 4) | shell index |  | carried |  |
 | `solver_core_shell` | `jcore (crrect)` | the core's edge as CRRECT keeps it (its SAVE'd JCORE, from MIX at levels 3 and 4; read nowhere) | shell index |  | work |  |
 | `molecular_opacity_table` | `capalex06` | Ferguson et al. 2005 (ALEX06) molecular log kappa at (molecular_table_x, molecular_table_z) (ALEX06TAB) | log10 cm^2 g^-1 | (85, 19) | carried |  |

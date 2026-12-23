@@ -1,6 +1,6 @@
 ## Explanation
 
-**Purpose.** `GMASS06` is the version of `GMASS` for the 2006 OPAL equation of state. At `rp_1` its code was identical to `GMASS01` apart from its name; `GMASS` and `GMASS01`, for the older tables, are removed since `rp_1`. It returns the mean mass per nucleus (without electrons), and sets the number fractions of H, He, C, N, O, Ne, the particles per nucleus and the ground-state energy.
+**Purpose.** `GMASS06` serves the 2006 OPAL equation of state. It returns the mean mass per nucleus (without electrons), and sets the number fractions of H, He, C, N, O, Ne, the particles per nucleus and the ground-state energy.
 
 **How it fits.** Called only by [`ESAC06`](esac06.f.md#esac06). No COMMON blocks or modules, no calls.
 
@@ -16,11 +16,9 @@ and the number fractions are $`\mathrm{FRAC}_i = n_i/\sum_j n_j`$, stored in the
 \mathrm{AMOLES} = \sum_i (1+Z_i)\,\mathrm{FRAC}_i,\qquad \mathrm{EGROUND} = \sum_i E_i\,\mathrm{FRAC}_i,\qquad \mathrm{GMASS06} = \sum_i A_i\,\mathrm{FRAC}_i,
 ```
 
-without the electrons' mass (which `GMASS` added). `FRACZ` returns $`f_Z`$. The mean number of electrons per nucleus, `ANUME` = `AMOLES` $`- 1`$ ([line 54](https://github.com/yreclab/yrec/blob/7be4133/src/gmass06.f#L54)), is computed but not returned (unused?).
+without the electrons' mass (which `GMASS` added). `FRACZ` returns $`f_Z`$. The mean number of electrons per nucleus, `ANUME` = `AMOLES` $`- 1`$ ([line 54](https://github.com/yreclab/yrec/blob/9568e13/src/gmass06.f#L54)), is computed but not returned (unused?).
 
-> **Question** ([lines 17–25](https://github.com/yreclab/yrec/blob/7be4133/src/gmass06.f#L17-L25)). **Values inherited from `GMASS01`.** The code was identical to `GMASS01` (for the 2001 tables, removed since `rp_1`) apart from the name, including the ion energies `EION` and the metal fractions. Were the 2006 tables meant to use other values (those of the mixture the 2006 tables were computed for)?
-
-**Changed since `rp_1`.** Declarations only: `IMPLICIT NONE`. `GMASS` and `GMASS01`, which the method referred to, are removed, so their equations are given here.
+> **Question** ([lines 17–25](https://github.com/yreclab/yrec/blob/9568e13/src/gmass06.f#L17-L25)). **Values inherited from `GMASS01`.** The code is a copy of `GMASS01`, the routine for the 2001 tables that YREC no longer has, apart from the name, including the ion energies `EION` and the metal fractions. Were the 2006 tables meant to use other values (those of the mixture the 2006 tables were computed for)?
 
 ### GMASS06
 

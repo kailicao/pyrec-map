@@ -2,7 +2,7 @@
 
 *Part of [A new design for YREC](overview.md). The directions in which pyrec could grow beyond YREC, family by family, from a comparison with [MESA](https://mesastar.org/) (Modules for Experiments in Stellar Astrophysics): for each, what MESA does, what YREC does, and where pyrec's interfaces leave room. None is built: The defaults reproduce YREC, and these directions may be implemented later, by pyrec's developers or by its readers. No interface may rule one out ([The families](families.md)).*
 
-**Sources.** MESA: its documentation for release r26.4.1 ([controls][ctl], [changelog][chl], [test suite][ts], [`auto_diff`][ad], [troubleshooting][trb]) and for `latest` ([EOS overview][eos], [changelog][chl-latest]), and its instrument papers, cited as MESA I to VI (references at the end). YREC: the release paper, Pinsonneault et al. 2026 ([arXiv:2603.25792][yp]), cited by section; its documentation at commit 7be4133 ([physics namelist][nml2], [control namelist][nml1], [microphysics][micro]) and its [`KNOWN_ISSUES.md`][ki]; this site's pages for the code. A MESA feature in `main` is unreleased as of Nov 18, 2026.
+**Sources.** MESA: its documentation for release r26.4.1 ([controls][ctl], [changelog][chl], [test suite][ts], [`auto_diff`][ad], [troubleshooting][trb]) and for `latest` ([EOS overview][eos], [changelog][chl-latest]), and its instrument papers, cited as MESA I to VI (references at the end). YREC: the release paper, Pinsonneault et al. 2026 ([arXiv:2603.25792][yp]), cited by section; its documentation at commit 9568e13 ([physics namelist][nml2], [control namelist][nml1], [microphysics][micro]) and its [`KNOWN_ISSUES.md`][ki]; this site's pages for the code. A MESA feature in `main` is unreleased as of Nov 18, 2026.
 
 <a id="eos"></a>
 
@@ -82,8 +82,8 @@
 ## The time step and failed steps (`timestep`)
 
 - **MESA** has "sophisticated timestep controls" (MESA I; `time_delta_coeff`, `varcontrol_target`), with soft and hard limits on changes, and retries and redos (`max_number_retries`; [controls][ctl]).
-- **YREC** takes the most restrictive of several limits (burning, structure changes on the pre-main sequence, rotation, the growth per step; [paper §2.2][yp]; [htimer.f](../../yrec-map/notes/htimer.f.md)). It does not retry: A model that fails to converge stops the run ([starin.f, lines 227–235][starin]), and `KNOWN_ISSUES.md` notes that "A step retry at a smaller timestep after a failed solve would add robustness" (issue 40).
-- **Room in pyrec.** The model may retry a failed step from the start of the step with a shorter step; the default stops, as YREC does.
+- **YREC** takes the most restrictive of several limits (burning, structure changes on the pre-main sequence, rotation, the growth per step; [paper §2.2][yp]; [htimer.f](../../yrec-map/notes/htimer.f.md)). A step that fails to converge is retried with half its length, up to five times, before the run stops ([main.f](../../yrec-map/notes/main.f.md)).
+- **Room in pyrec.** The retry is the model's, with `run: retry_failed_step` (on by default, as in YREC): from the start of the step, with a shorter step. What a user may add is another rule for the shorter step.
 
 <a id="rezoner"></a>
 
@@ -100,7 +100,7 @@
 YREC is fast: On one thread its release paper measures it at about 8, 2, and 6 times faster than MESA r24.08.1 from the pre-main sequence to the ZAMS, from the ZAMS to the end of the main sequence, and from there to the tip of the red-giant branch, at similar mesh ([paper §3.1.1][yp]). Many of MESA's numerical choices buy robustness and stability at some cost in speed, so in pyrec each is weighed against what it costs a run.
 
 - **Energy accounting.** Energy conservation, including during changes of mass, is central to MESA V and VI ([V][m5]; [VI][m6]). No global energy-conservation diagnostic was found in YREC. In pyrec it would be a diagnostic computed from the `State` after each step, an output beside the history.
-- **Failed steps.** MESA removed its backups in r15140 ("MESA no longer has the concept of a 'backup'"; [changelog][chl]) and keeps retries and redos ([controls][ctl]). YREC stops the run when a model fails to converge ([The time step and failed steps](#timestep)).
+- **Failed steps.** MESA removed its backups in r15140 ("MESA no longer has the concept of a 'backup'"; [changelog][chl]) and keeps retries and redos ([controls][ctl]). YREC retries a failed step up to five times, its length halved each time ([The time step and failed steps](#timestep)).
 - **Parallelism.** MESA runs one model on several threads with OpenMP (MESA I; its performance measured in MESA V), and its testing runs many cases side by side ([Wolf et al. 2023][mt]). The Fortran of YREC is single-threaded, and its Python package runs many models in parallel ([`python_package.md`][pyd]). pyrec keeps each model on one thread and runs many models side by side, so that the core-hours of a grid are saved; threads inside a model are a technique to try and report, not the default.
 - **Reproducibility.** MESA III claimed "bit-for-bit consistency for all results across all the supported platforms" ([III][m3]); the testing paper finds most of MESA written to be bit-for-bit consistent across platforms, with checksums not yet tracked for some cases ([Wolf et al. 2023][mt-html]), and the MESA SDK gives a unified build (MESA II). YREC's tests compare outputs with references within a tolerance, and the references are not under version control (`KNOWN_ISSUES.md`, issue 32). pyrec's outputs are compared with YREC's byte for byte, and a copy of a model run on must match the original byte for byte ([The State](state.md)).
 
@@ -147,12 +147,11 @@ Compiled with AI assistance (Gemini's deep research, then Claude), each claim ch
 [trb]: https://docs.mesastar.org/en/26.4.1/using_mesa/troubleshooting.html
 [yp]: https://arxiv.org/abs/2603.25792
 [ypdoi]: https://doi.org/10.3847/1538-4357/ae71cf
-[nml1]: https://github.com/yreclab/yrec/blob/7be4133/docs/source/namelist_control.md
-[nml2]: https://github.com/yreclab/yrec/blob/7be4133/docs/source/namelist_physics.md
-[micro]: https://github.com/yreclab/yrec/blob/7be4133/docs/source/microphysics.md
-[ki]: https://github.com/yreclab/yrec/blob/7be4133/KNOWN_ISSUES.md
-[envint]: https://github.com/yreclab/yrec/blob/7be4133/src/envint.f#L228-L266
-[starin]: https://github.com/yreclab/yrec/blob/7be4133/src/starin.f#L227-L235
+[nml1]: https://github.com/yreclab/yrec/blob/9568e13/docs/source/namelist_control.md
+[nml2]: https://github.com/yreclab/yrec/blob/9568e13/docs/source/namelist_physics.md
+[micro]: https://github.com/yreclab/yrec/blob/9568e13/docs/source/microphysics.md
+[ki]: https://github.com/yreclab/yrec/blob/9568e13/KNOWN_ISSUES.md
+[envint]: https://github.com/yreclab/yrec/blob/9568e13/src/envint.f#L228-L266
 [mt]: https://doi.org/10.3847/1538-4365/acffbf
 [mt-html]: https://arxiv.org/html/2310.11618v1
-[pyd]: https://github.com/yreclab/yrec/blob/7be4133/docs/source/python_package.md
+[pyd]: https://github.com/yreclab/yrec/blob/9568e13/docs/source/python_package.md

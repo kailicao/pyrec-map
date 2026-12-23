@@ -14,5 +14,3 @@ z_{m+1} = z_{m-1} + 2h\,f(x + m h, z_m),\quad m = 1,\dots,n-1,\qquad y(x+H) \app
 `YOUT` holds the derivatives in between, to save an array.
 
 **Design.** The size is fixed at three variables (`Y(3)`), whatever `NVAR` is.
-
-**Changed since `rp_1`.** Declarations only: `IMPLICIT NONE`.

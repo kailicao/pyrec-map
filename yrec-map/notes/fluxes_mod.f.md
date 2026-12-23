@@ -8,5 +8,3 @@
 - `CLSNU`, `GASNU`: the capture rates (SNU) for Cl37 and Ga71, $`\sum_i f_i\,\Phi_i`$ over the first eight fluxes with the factors `CLSNUF`, `GASNUF`, set by `WRTOUT` ("MHP 8/96"); written by `WRTOUT` and the main program.
 
 **Design.** A blanket `USE FLUXES_MOD`.
-
-**Changed since `rp_1`.** New file: `COMMON/FLUXES/` as a module.

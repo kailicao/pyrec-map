@@ -11,7 +11,7 @@ from pathlib import Path
 
 PROBLEMS = []
 NOTES, PAGE, JS = Path("yrec-map/notes"), Path("bugs/notes/index.md"), Path("bugs/bugs.json")
-SITE, GH = "https://kailicao.github.io/pyrec-map/yrec-map/", "https://github.com/yreclab/yrec/blob/7be4133/src/"
+SITE, GH = "https://kailicao.github.io/pyrec-map/yrec-map/", "https://github.com/yreclab/yrec/blob/9568e13/src/"
 ON_PAGE = {"changes results, large", "changes results, small", "stops the run", "wrong output"}
 ITEM = re.compile(r"(?ms)^(\d+)\. \*\*\(([a-z][a-z ,]+[a-z])\)\*\*\s+(.*?)(?=^\d+\. \*\*\(|\Z)")
 GH_LINES = re.compile(r"\[([^\[\]\n]*)\]\(https://github\.com/yreclab/yrec/blob/[^/]+/src/([\w.]+)#(L(\d+)(?:-L(\d+))?)\)")

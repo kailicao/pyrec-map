@@ -1,0 +1,442 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/physics/thermohaline.py · PyREC scaffolding (from YREC development, 9568e13)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 9568e13)</a><span class='muted'>/ pyrec / physics/thermohaline.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-_module_level_'>(module level)</a></li><li><a href='#def-Thermohaline'>Thermohaline</a></li><li><a href='#def-Thermohaline.__init__'>Thermohaline.__init__</a></li><li><a href='#def-Thermohaline.mixing_coefficients'>Thermohaline.mixing_coefficients</a></li><li><a href='#def-Thermohaline.mixing_coefficients_before_burning'>Thermohaline.mixing_coefficients_before_burning</a></li><li><a href='#def-mean_molecular_weight'>mean_molecular_weight</a></li><li><a href='#def-last_structure'>last_structure</a></li><li><a href='#def-_per_log_mu'>_per_log_mu</a></li><li><a href='#def-thermohaline_coefficients'>thermohaline_coefficients</a></li><li><a href='#def-end_of_step'>end_of_step</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>physics/thermohaline.py</h1>
+<p class='muted'>pyrec: 244 lines · 9 definitions</p>
+<pre class='doc'>Thermohaline mixing as an option: a convection family that is YREC&#x27;s (or another&#x27;s) in every other respect and adds
+a diffusion coefficient where the mean molecular weight increases outward in a layer stable against convection, which
+pyrec.mixing.advance_composition applies (pyrec.mixing.diffuse).
+
+Such a layer forms on the red giant branch after the bump, where 3He burns to 4He and two protons and lowers the mean
+molecular weight just outside the hydrogen-burning shell. The coefficient has the form of Ulrich (1972) and
+Kippenhahn, Ruschenplatt &amp; Thomas (1980), with one number, C, for the shape of the fingers:
+
+    D = C (kappa_T) (phi / delta) nabla_mu / (nabla - nabla_ad),    kappa_T = 16 sigma T^3 / (3 kappa rho^2 c_P),
+
+where nabla_mu = d ln mu / d ln P is negative (mu increases outward), nabla &lt; nabla_ad, delta = -d ln rho / d ln T, and
+phi = d ln rho / d ln mu is taken as 1, the ideal gas&#x27;s. C has no agreed value: 12 for the blobs of Kippenhahn
+et al., 658 for Ulrich&#x27;s fingers five times as long as wide, and 1000 where Charbonnel &amp; Zahn (2007) match the surface
+abundances of red giants. So C is always given.
+
+mu is that of a fully ionized gas, computed from the State&#x27;s species: the region this is for is hot. The gradients, the
+opacity, c_P, and delta are the last structure&#x27;s (`last_structure`: coefft&#x27;s arrays).
+
+D depends on the gradient it removes. With the gradient of the step&#x27;s start, the mixed layer&#x27;s front would move by one
+shell a step at most, and a layer once flat would have no D at all. So the coefficients of a step are those at its
+end (`end_of_step`): 1 / mu is linear in the abundances and diffuses as they do, and its implicit step, D included, is
+solved for first.
+
+The mixing comes before the step&#x27;s burning (`mixing_coefficients_before_burning`): It brings 3He into shells where it
+burns within the step, and the energy rate, which goes as its square, needs the burned-down abundance. The two take
+turns, so the surface abundances depend on the step&#x27;s length; `substeps` splits each step for them alone, and the
+error falls as 1 / substeps (docs/options.md has numbers).
+The light elements burn once a step, whatever it is, so 7Li needs shorter steps instead.
+
+The inversion needs YREC&#x27;s NITER3 &gt; 0 (`solver.iterations_level3`). With NITER3 = 0, YREC keeps the composition of
+iteration level 1, whose hydrogen comes from EQBURN with 3He no higher than its equilibrium abundance: 3He above that
+burns to 4He without returning its protons, mu rises inward where it should fall, and this family finds nothing to
+mix. It warns then, once a run.
+
+Classes
+-------
+Thermohaline : YREC&#x27;s convection with thermohaline mixing&#x27;s coefficients, alone or beside an overshoot&#x27;s.
+
+Functions
+---------
+mean_molecular_weight : mu of the fully ionized gas, from the State&#x27;s composition.
+last_structure : The gradients, opacity, c_P, and d ln rho / d ln T of the last structure.
+thermohaline_coefficients : D by interface, from the composition as it is.
+end_of_step : 1 / mu after a step of its own diffusion.</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_module_level_'><h3><span class='kind'>module code</span>(module level)</h3>
+
+<details><summary>External calls (1)</summary><p><code>numpy.array</code></p></details>
+</section>
+<section class='def' id='def-Thermohaline'><h3><span class='kind'>class</span>Thermohaline</h3>
+<p class='muted'><a href='#L65-L122'>lines 65–122</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>YREC&#x27;s convection, adding thermohaline mixing&#x27;s coefficients (`mixing_coefficients_before_burning`).
+
+Parameters
+----------
+coefficient : float
+    C in the formula of the module&#x27;s docstring.
+overshoot : Convection, optional
+    A family whose `mixing_coefficients` are added too, such as an ExponentialOvershoot; None: thermohaline mixing
+    alone. (The slot `convection` takes one family.)
+substeps : int, optional
+    The parts of each step in which the mixing and the burning alternate: 8, unless given.
+
+Methods
+-------
+mixing_coefficients : The overshoot&#x27;s coefficients, after the burning.
+mixing_coefficients_before_burning : Thermohaline mixing&#x27;s own.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-Thermohaline.__init__'><h3><span class='kind'>method</span>Thermohaline.__init__</h3>
+<p class='muted'><a href='#L85-L93'>lines 85–93</a></p>
+
+<details><summary>External calls (3)</summary><p><code>ValueError</code> ×2, <code>float</code>, <code>int</code> ×2</p></details>
+
+
+</section>
+<section class='def' id='def-Thermohaline.mixing_coefficients'><h3><span class='kind'>method</span>Thermohaline.mixing_coefficients</h3>
+<p class='muted'><a href='#L95-L99'>lines 95–99</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The overshoot&#x27;s coefficients added to out (after the burning, as without this family).</pre></details>
+
+
+<details><summary>External calls (1)</summary><p><code>self.overshoot.mixing_coefficients</code></p></details>
+
+
+</section>
+<section class='def' id='def-Thermohaline.mixing_coefficients_before_burning'><h3><span class='kind'>method</span>Thermohaline.mixing_coefficients_before_burning</h3>
+<p class='muted'><a href='#L101-L122'>lines 101–122</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Add thermohaline mixing&#x27;s coefficients (cm^2 s^-1) to out, by interface: out[j] between shells j and
+j + 1.</pre></details>
+
+
+<details><summary>External calls (7)</summary><p><code>numpy.arange</code>, <code>numpy.asarray</code>, <code>numpy.log</code>, <code>numpy.maximum</code>, <code>numpy.where</code>, <code>per_log.any</code>, <code>warnings.warn</code></p></details>
+<details open><summary>Flowchart of its calls, in order (4)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-_per_log_mu' title='_per_log_mu in pyrec/physics/thermohaline.py'>_per_log_mu</a><a class='at' href='#L113' title='the call, line 113'>113</a></span><span class='arrow'>→</span><span class='call'><a href='#def-mean_molecular_weight' title='mean_molecular_weight in pyrec/physics/thermohaline.py'>mean_molecular_weight</a><a class='at' href='#L117' title='the call, line 117'>117</a></span><span class='arrow'>→</span><span class='call'><a href='../../pyrec-map/mixing.py.html#def-couplings' title='couplings in pyrec/mixing.py'>couplings</a><a class='at' href='#L118' title='the call, line 118'>118</a></span><span class='arrow'>→</span><span class='call'><a href='#def-end_of_step' title='end_of_step in pyrec/physics/thermohaline.py'>end_of_step</a><a class='at' href='#L121' title='the call, line 121'>121</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-mean_molecular_weight'><h3><span class='kind'>function</span>mean_molecular_weight</h3>
+<p class='muted'><a href='#L125-L130'>lines 125–130</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>mu of the fully ionized gas, from the State&#x27;s composition (rows 1 to 11, by shell).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-Thermohaline.mixing_coefficients_before_burning'>Thermohaline.mixing_coefficients_before_burning</a>, <a href='#def-thermohaline_coefficients'>thermohaline_coefficients</a></p>
+
+
+</section>
+<section class='def' id='def-last_structure'><h3><span class='kind'>function</span>last_structure</h3>
+<p class='muted'><a href='#L133-L141'>lines 133–141</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>coefft&#x27;s arrays, set at every shell by each iteration of the solver: `gradients` (SDEL), `kappa` (SO), `cp`
+(SCP), and `dlnrho_dlnt` (PQDT). Not PHYSIC&#x27;s c_P and d ln rho / d ln T (CP, SQDT; profiles.pyrec_out): Without
+rotation, YREC calls PHYSIC for the starting model alone, and they stay that model&#x27;s.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-_per_log_mu'>_per_log_mu</a></p>
+<details><summary>External calls (1)</summary><p><code>types.SimpleNamespace</code></p></details>
+
+
+</section>
+<section class='def' id='def-_per_log_mu'><h3><span class='kind'>function</span>_per_log_mu</h3>
+<p class='muted'><a href='#L144-L167'>lines 144–167</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>D over the rise of ln mu from shell j to j + 1, by interface (index 0: between shells 1 and 2), shape
+(n_shells - 1,): 0 where neither shell is radiative (`out`, `last_structure()` by default). The rest is the two
+shells&#x27; mean; at a convective zone&#x27;s edge, the radiative shell&#x27;s own values, so that the mixed layer reaches the
+zone and with it the surface.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-Thermohaline.mixing_coefficients_before_burning'>Thermohaline.mixing_coefficients_before_burning</a>, <a href='#def-thermohaline_coefficients'>thermohaline_coefficients</a></p>
+<details><summary>External calls (7)</summary><p><code>max</code>, <code>numpy.abs</code>, <code>numpy.arange</code>, <code>numpy.asarray</code>, <code>numpy.diff</code>, <code>numpy.log</code>, <code>numpy.zeros</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-last_structure' title='last_structure in pyrec/physics/thermohaline.py'>last_structure</a><a class='at' href='#L151' title='the call, line 151'>151</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-thermohaline_coefficients'><h3><span class='kind'>function</span>thermohaline_coefficients</h3>
+<p class='muted'><a href='#L170-L179'>lines 170–179</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The module docstring&#x27;s D for the composition as it is, by interface (index j: between shells j and j + 1; 0 and
+n_shells unused), shape (len(state.log_mass),): 0 where mu does not increase outward or neither shell is radiative
+(`out`, `last_structure()` by default).</pre></details>
+
+
+<details><summary>External calls (4)</summary><p><code>numpy.diff</code>, <code>numpy.log</code>, <code>numpy.maximum</code>, <code>numpy.zeros</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='#def-mean_molecular_weight' title='mean_molecular_weight in pyrec/physics/thermohaline.py'>mean_molecular_weight</a><a class='at' href='#L177' title='the call, line 177'>177</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_per_log_mu' title='_per_log_mu in pyrec/physics/thermohaline.py'>_per_log_mu</a><a class='at' href='#L178' title='the call, line 178'>178</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-end_of_step'><h3><span class='kind'>function</span>end_of_step</h3>
+<p class='muted'><a href='#L183-L244'>lines 183–244</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>1 / mu at the end of a step of its diffusion, implicit in D too: the w with
+
+    dm_j (w_j - start_j) + F_j - F_{j-1} = 0,    F_j = (linear_j + own_j max(ln(w_j / w_{j+1}), 0)) (w_j - w_{j+1}).
+
+The flux grows with the difference, so the solution is unique. Newton&#x27;s method, solved for w rather than for its
+change, since the change&#x27;s right-hand side would be the difference of the zones&#x27; huge terms; the front of the mixed
+layer moves about a shell an iteration, hence their number.
+
+Parameters
+----------
+start : np.ndarray, shape: `(n,)`, dtype: ``float64``
+    1 / mu by shell, center to surface, at the start of the step.
+dm, linear, own : np.ndarray, shape: `(n,)`, `(n - 1,)`, `(n - 1,)`, dtype: ``float64``
+    By shell and by interface, pyrec.mixing.couplings&#x27; masses and its couplings times the D that does not depend
+    on mu, and times D over the rise of ln mu.
+tolerance : float
+    The largest relative change of w in the last iteration.
+iterations : int
+    At most so many; then the last w.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-Thermohaline.mixing_coefficients_before_burning'>Thermohaline.mixing_coefficients_before_burning</a></p>
+<details><summary>External calls (6)</summary><p><code>abs</code>, <code>max</code>, <code>numpy.empty</code> ×5, <code>numpy.log</code>, <code>range</code> ×4, <code>start.copy</code></p></details>
+
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;Thermohaline mixing as an option: a convection family that is YREC&#x27;s (or another&#x27;s) in every other respect and adds</span></span>
+<span class="line" id="L2"><span class="ln">2</span><span class='hs'>a diffusion coefficient where the mean molecular weight increases outward in a layer stable against convection, which</span></span>
+<span class="line" id="L3"><span class="ln">3</span><span class='hs'>pyrec.mixing.advance_composition applies (pyrec.mixing.diffuse).</span></span>
+<span class="line" id="L4"><span class="ln">4</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>Such a layer forms on the red giant branch after the bump, where 3He burns to 4He and two protons and lowers the mean</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>molecular weight just outside the hydrogen-burning shell. The coefficient has the form of Ulrich (1972) and</span></span>
+<span class="line" id="L7"><span class="ln">7</span><span class='hs'>Kippenhahn, Ruschenplatt &amp; Thomas (1980), with one number, C, for the shape of the fingers:</span></span>
+<span class="line" id="L8"><span class="ln">8</span></span>
+<span class="line" id="L9"><span class="ln">9</span><span class='hs'>    D = C (kappa_T) (phi / delta) nabla_mu / (nabla - nabla_ad),    kappa_T = 16 sigma T^3 / (3 kappa rho^2 c_P),</span></span>
+<span class="line" id="L10"><span class="ln">10</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>where nabla_mu = d ln mu / d ln P is negative (mu increases outward), nabla &lt; nabla_ad, delta = -d ln rho / d ln T, and</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>phi = d ln rho / d ln mu is taken as 1, the ideal gas&#x27;s. C has no agreed value: 12 for the blobs of Kippenhahn</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>et al., 658 for Ulrich&#x27;s fingers five times as long as wide, and 1000 where Charbonnel &amp; Zahn (2007) match the surface</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>abundances of red giants. So C is always given.</span></span>
+<span class="line" id="L15"><span class="ln">15</span></span>
+<span class="line" id="L16"><span class="ln">16</span><span class='hs'>mu is that of a fully ionized gas, computed from the State&#x27;s species: the region this is for is hot. The gradients, the</span></span>
+<span class="line" id="L17"><span class="ln">17</span><span class='hs'>opacity, c_P, and delta are the last structure&#x27;s (`last_structure`: coefft&#x27;s arrays).</span></span>
+<span class="line" id="L18"><span class="ln">18</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hs'>D depends on the gradient it removes. With the gradient of the step&#x27;s start, the mixed layer&#x27;s front would move by one</span></span>
+<span class="line" id="L20"><span class="ln">20</span><span class='hs'>shell a step at most, and a layer once flat would have no D at all. So the coefficients of a step are those at its</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hs'>end (`end_of_step`): 1 / mu is linear in the abundances and diffuses as they do, and its implicit step, D included, is</span></span>
+<span class="line" id="L22"><span class="ln">22</span><span class='hs'>solved for first.</span></span>
+<span class="line" id="L23"><span class="ln">23</span></span>
+<span class="line" id="L24"><span class="ln">24</span><span class='hs'>The mixing comes before the step&#x27;s burning (`mixing_coefficients_before_burning`): It brings 3He into shells where it</span></span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hs'>burns within the step, and the energy rate, which goes as its square, needs the burned-down abundance. The two take</span></span>
+<span class="line" id="L26"><span class="ln">26</span><span class='hs'>turns, so the surface abundances depend on the step&#x27;s length; `substeps` splits each step for them alone, and the</span></span>
+<span class="line" id="L27"><span class="ln">27</span><span class='hs'>error falls as 1 / substeps (docs/options.md has numbers).</span></span>
+<span class="line" id="L28"><span class="ln">28</span><span class='hs'>The light elements burn once a step, whatever it is, so 7Li needs shorter steps instead.</span></span>
+<span class="line" id="L29"><span class="ln">29</span></span>
+<span class="line" id="L30"><span class="ln">30</span><span class='hs'>The inversion needs YREC&#x27;s NITER3 &gt; 0 (`solver.iterations_level3`). With NITER3 = 0, YREC keeps the composition of</span></span>
+<span class="line" id="L31"><span class="ln">31</span><span class='hs'>iteration level 1, whose hydrogen comes from EQBURN with 3He no higher than its equilibrium abundance: 3He above that</span></span>
+<span class="line" id="L32"><span class="ln">32</span><span class='hs'>burns to 4He without returning its protons, mu rises inward where it should fall, and this family finds nothing to</span></span>
+<span class="line" id="L33"><span class="ln">33</span><span class='hs'>mix. It warns then, once a run.</span></span>
+<span class="line" id="L34"><span class="ln">34</span></span>
+<span class="line" id="L35"><span class="ln">35</span><span class='hs'>Classes</span></span>
+<span class="line" id="L36"><span class="ln">36</span><span class='hs'>-------</span></span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hs'>Thermohaline : YREC&#x27;s convection with thermohaline mixing&#x27;s coefficients, alone or beside an overshoot&#x27;s.</span></span>
+<span class="line" id="L38"><span class="ln">38</span></span>
+<span class="line" id="L39"><span class="ln">39</span><span class='hs'>Functions</span></span>
+<span class="line" id="L40"><span class="ln">40</span><span class='hs'>---------</span></span>
+<span class="line" id="L41"><span class="ln">41</span><span class='hs'>mean_molecular_weight : mu of the fully ionized gas, from the State&#x27;s composition.</span></span>
+<span class="line" id="L42"><span class="ln">42</span><span class='hs'>last_structure : The gradients, opacity, c_P, and d ln rho / d ln T of the last structure.</span></span>
+<span class="line" id="L43"><span class="ln">43</span><span class='hs'>thermohaline_coefficients : D by interface, from the composition as it is.</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hs'>end_of_step : 1 / mu after a step of its own diffusion.</span></span>
+<span class="line" id="L45"><span class="ln">45</span></span>
+<span class="line" id="L46"><span class="ln">46</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L47"><span class="ln">47</span></span>
+<span class="line" id="L48"><span class="ln">48</span><span class='hk'>from</span> __future__ <span class='hk'>import</span> annotations</span>
+<span class="line" id="L49"><span class="ln">49</span></span>
+<span class="line" id="L50"><span class="ln">50</span><span class='hk'>import</span> warnings</span>
+<span class="line" id="L51"><span class="ln">51</span><span class='hk'>from</span> types <span class='hk'>import</span> SimpleNamespace</span>
+<span class="line" id="L52"><span class="ln">52</span></span>
+<span class="line" id="L53"><span class="ln">53</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
+<span class="line" id="L54"><span class="ln">54</span></span>
+<span class="line" id="L55"><span class="ln">55</span><span class='hk'>from</span> pyrec.physics.convection <span class='hk'>import</span> Convection</span>
+<span class="line" id="L56"><span class="ln">56</span><span class='hk'>from</span> pyrec.state <span class='hk'>import</span> State</span>
+<span class="line" id="L57"><span class="ln">57</span><span class='hk'>from</span> pyrec.support <span class='hk'>import</span> accel</span>
+<span class="line" id="L58"><span class="ln">58</span></span>
+<span class="line" id="L59"><span class="ln">59</span><span class='hc'># (1 + charge) / mass number by the State&#x27;s species: X, Y (4He), the metals beyond the CNO isotopes (1/2 each), 3He,</span></span>
+<span class="line" id="L60"><span class="ln">60</span><span class='hc'># 12C, 13C, 14N, 15N, 16O, 17O, 18O. The light elements (rows 12 to 15) are too rare to count.</span></span>
+<span class="line" id="L61"><span class="ln">61</span>PARTICLES = np.array([<span class='hn'>2.0</span>, <span class='hn'>3.0</span> / <span class='hn'>4.0</span>, <span class='hn'>1.0</span> / <span class='hn'>2.0</span>, <span class='hn'>1.0</span>, <span class='hn'>7.0</span> / <span class='hn'>12.0</span>, <span class='hn'>7.0</span> / <span class='hn'>13.0</span>, <span class='hn'>8.0</span> / <span class='hn'>14.0</span>, <span class='hn'>8.0</span> / <span class='hn'>15.0</span>, <span class='hn'>9.0</span> / <span class='hn'>16.0</span>,</span>
+<span class="line" id="L62"><span class="ln">62</span>                      <span class='hn'>9.0</span> / <span class='hn'>17.0</span>, <span class='hn'>9.0</span> / <span class='hn'>18.0</span>])</span>
+<span class="line" id="L63"><span class="ln">63</span></span>
+<span class="line" id="L64"><span class="ln">64</span></span>
+<span class="line" id="L65"><span class="ln">65</span><span class='hk'>class</span> Thermohaline(Convection):</span>
+<span class="line" id="L66"><span class="ln">66</span>    <span class='hs'>&quot;&quot;&quot;YREC&#x27;s convection, adding thermohaline mixing&#x27;s coefficients (`mixing_coefficients_before_burning`).</span></span>
+<span class="line" id="L67"><span class="ln">67</span></span>
+<span class="line" id="L68"><span class="ln">68</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L69"><span class="ln">69</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L70"><span class="ln">70</span><span class='hs'>    coefficient : float</span></span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hs'>        C in the formula of the module&#x27;s docstring.</span></span>
+<span class="line" id="L72"><span class="ln">72</span><span class='hs'>    overshoot : Convection, optional</span></span>
+<span class="line" id="L73"><span class="ln">73</span><span class='hs'>        A family whose `mixing_coefficients` are added too, such as an ExponentialOvershoot; None: thermohaline mixing</span></span>
+<span class="line" id="L74"><span class="ln">74</span><span class='hs'>        alone. (The slot `convection` takes one family.)</span></span>
+<span class="line" id="L75"><span class="ln">75</span><span class='hs'>    substeps : int, optional</span></span>
+<span class="line" id="L76"><span class="ln">76</span><span class='hs'>        The parts of each step in which the mixing and the burning alternate: 8, unless given.</span></span>
+<span class="line" id="L77"><span class="ln">77</span></span>
+<span class="line" id="L78"><span class="ln">78</span><span class='hs'>    Methods</span></span>
+<span class="line" id="L79"><span class="ln">79</span><span class='hs'>    -------</span></span>
+<span class="line" id="L80"><span class="ln">80</span><span class='hs'>    mixing_coefficients : The overshoot&#x27;s coefficients, after the burning.</span></span>
+<span class="line" id="L81"><span class="ln">81</span><span class='hs'>    mixing_coefficients_before_burning : Thermohaline mixing&#x27;s own.</span></span>
+<span class="line" id="L82"><span class="ln">82</span></span>
+<span class="line" id="L83"><span class="ln">83</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L84"><span class="ln">84</span></span>
+<span class="line" id="L85"><span class="ln">85</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, coefficient: <span class='hb'>float</span>, overshoot: Convection | <span class='hk'>None</span> = <span class='hk'>None</span>, substeps: <span class='hb'>int</span> = <span class='hn'>8</span>) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L86"><span class="ln">86</span>        <span class='hk'>if</span> <span class='hk'>not</span> coefficient &gt; <span class='hn'>0.0</span>:</span>
+<span class="line" id="L87"><span class="ln">87</span>            <span class='hk'>raise</span> ValueError(<span class='hs'>&#x27;</span><span class='hs'>Thermohaline: coefficient &gt; 0</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L88"><span class="ln">88</span>        <span class='hk'>if</span> <span class='hb'>int</span>(substeps) != substeps <span class='hk'>or</span> substeps &lt; <span class='hn'>1</span>:</span>
+<span class="line" id="L89"><span class="ln">89</span>            <span class='hk'>raise</span> ValueError(<span class='hs'>&#x27;</span><span class='hs'>Thermohaline: substeps, a whole number from 1</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L90"><span class="ln">90</span>        <span class='hb'>self</span>.coefficient = <span class='hb'>float</span>(coefficient)</span>
+<span class="line" id="L91"><span class="ln">91</span>        <span class='hb'>self</span>.overshoot = overshoot</span>
+<span class="line" id="L92"><span class="ln">92</span>        <span class='hb'>self</span>.mixing_substeps = <span class='hb'>int</span>(substeps)</span>
+<span class="line" id="L93"><span class="ln">93</span>        <span class='hb'>self</span>._warned = <span class='hk'>False</span></span>
+<span class="line" id="L94"><span class="ln">94</span></span>
+<span class="line" id="L95"><span class="ln">95</span>    <span class='hk'>def</span> mixing_coefficients(<span class='hb'>self</span>, state: State, timestep: <span class='hb'>float</span>, out: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L96"><span class="ln">96</span>        <span class='hs'>&quot;&quot;&quot;The overshoot&#x27;s coefficients added to out (after the burning, as without this family).&quot;&quot;&quot;</span></span>
+<span class="line" id="L97"><span class="ln">97</span></span>
+<span class="line" id="L98"><span class="ln">98</span>        <span class='hk'>if</span> <span class='hb'>self</span>.overshoot <span class='hk'>is</span> <span class='hk'>not</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L99"><span class="ln">99</span>            <span class='hb'>self</span>.overshoot.mixing_coefficients(state, timestep, out)</span>
+<span class="line" id="L100"><span class="ln">100</span></span>
+<span class="line" id="L101"><span class="ln">101</span>    <span class='hk'>def</span> mixing_coefficients_before_burning(<span class='hb'>self</span>, state: State, timestep: <span class='hb'>float</span>, out: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L102"><span class="ln">102</span>        <span class='hs'>&quot;&quot;&quot;Add thermohaline mixing&#x27;s coefficients (cm^2 s^-1) to out, by interface: out[j] between shells j and</span></span>
+<span class="line" id="L103"><span class="ln">103</span><span class='hs'>        j + 1.&quot;&quot;&quot;</span></span>
+<span class="line" id="L104"><span class="ln">104</span></span>
+<span class="line" id="L105"><span class="ln">105</span>        <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> nmlpar_mod</span>
+<span class="line" id="L106"><span class="ln">106</span>        <span class='hk'>from</span> pyrec.mixing <span class='hk'>import</span> ZONE_D, couplings</span>
+<span class="line" id="L107"><span class="ln">107</span>        <span class='hk'>if</span> nmlpar_mod.niter3 &lt;= <span class='hn'>0</span> <span class='hk'>and</span> nmlpar_mod.niter4 &lt;= <span class='hn'>0</span> <span class='hk'>and</span> <span class='hk'>not</span> <span class='hb'>self</span>._warned:</span>
+<span class="line" id="L108"><span class="ln">108</span>            <span class='hb'>self</span>._warned = <span class='hk'>True</span></span>
+<span class="line" id="L109"><span class="ln">109</span>            warnings.warn(<span class='hs'>&#x27;</span><span class='hs'>Thermohaline: NITER3 = 0 (solver.iterations_level3), so YREC burns 3He above its </span><span class='hs'>&#x27;</span></span>
+<span class="line" id="L110"><span class="ln">110</span>                          <span class='hs'>&#x27;</span><span class='hs'>equilibrium abundance without returning its protons, and no inversion of the mean </span><span class='hs'>&#x27;</span></span>
+<span class="line" id="L111"><span class="ln">111</span>                          <span class='hs'>&#x27;</span><span class='hs'>molecular weight forms: set it above 0</span><span class='hs'>&#x27;</span>, stacklevel=<span class='hn'>2</span>)</span>
+<span class="line" id="L112"><span class="ln">112</span>        m = state.n_shells</span>
+<span class="line" id="L113"><span class="ln">113</span>        per_log = <a href="#def-_per_log_mu" title="_per_log_mu in pyrec/physics/thermohaline.py">_per_log_mu</a>(state, <span class='hb'>self</span>.coefficient)</span>
+<span class="line" id="L114"><span class="ln">114</span>        <span class='hk'>if</span> <span class='hk'>not</span> per_log.any():</span>
+<span class="line" id="L115"><span class="ln">115</span>            <span class='hk'>return</span></span>
+<span class="line" id="L116"><span class="ln">116</span>        j = np.arange(<span class='hn'>1</span>, m + <span class='hn'>1</span>)</span>
+<span class="line" id="L117"><span class="ln">117</span>        particles = <span class='hn'>1.0</span> / <a href="#def-mean_molecular_weight" title="mean_molecular_weight in pyrec/physics/thermohaline.py">mean_molecular_weight</a>(state.composition[:, j])</span>
+<span class="line" id="L118"><span class="ln">118</span>        dm, coupling = <a href="../../pyrec-map/mixing.py.html#def-couplings" title="couplings in pyrec/mixing.py">couplings</a>(state, timestep)</span>
+<span class="line" id="L119"><span class="ln">119</span>        convective = np.asarray(state.convective[j], dtype=<span class='hb'>bool</span>)</span>
+<span class="line" id="L120"><span class="ln">120</span>        linear = out[<span class='hn'>1</span>:m] + np.where(convective[:-<span class='hn'>1</span>] &amp; convective[<span class='hn'>1</span>:], ZONE_D, <span class='hn'>0.0</span>)</span>
+<span class="line" id="L121"><span class="ln">121</span>        end = <a href="#def-end_of_step" title="end_of_step in pyrec/physics/thermohaline.py">end_of_step</a>(particles, dm, coupling * linear, coupling * per_log)</span>
+<span class="line" id="L122"><span class="ln">122</span>        out[<span class='hn'>1</span>:m] += per_log * np.maximum(np.log(end[:-<span class='hn'>1</span>] / end[<span class='hn'>1</span>:]), <span class='hn'>0.0</span>)</span>
+<span class="line" id="L123"><span class="ln">123</span></span>
+<span class="line" id="L124"><span class="ln">124</span></span>
+<span class="line" id="L125"><span class="ln">125</span><span class='hk'>def</span> mean_molecular_weight(composition: np.ndarray) -&gt; np.ndarray:</span>
+<span class="line" id="L126"><span class="ln">126</span>    <span class='hs'>&quot;&quot;&quot;mu of the fully ionized gas, from the State&#x27;s composition (rows 1 to 11, by shell).&quot;&quot;&quot;</span></span>
+<span class="line" id="L127"><span class="ln">127</span></span>
+<span class="line" id="L128"><span class="ln">128</span>    x = composition[<span class='hn'>1</span>:<span class='hn'>12</span>]</span>
+<span class="line" id="L129"><span class="ln">129</span>    metals = x[<span class='hn'>2</span>] - x[<span class='hn'>4</span>:].sum(axis=<span class='hn'>0</span>)                     <span class='hc'># Z less the CNO isotopes, which have rows of their own</span></span>
+<span class="line" id="L130"><span class="ln">130</span>    <span class='hk'>return</span> <span class='hn'>1.0</span> / (PARTICLES[[<span class='hn'>0</span>, <span class='hn'>1</span>, <span class='hn'>3</span>]] @ x[[<span class='hn'>0</span>, <span class='hn'>1</span>, <span class='hn'>3</span>]] + PARTICLES[<span class='hn'>2</span>] * metals + PARTICLES[<span class='hn'>4</span>:] @ x[<span class='hn'>4</span>:])</span>
+<span class="line" id="L131"><span class="ln">131</span></span>
+<span class="line" id="L132"><span class="ln">132</span></span>
+<span class="line" id="L133"><span class="ln">133</span><span class='hk'>def</span> last_structure() -&gt; SimpleNamespace:</span>
+<span class="line" id="L134"><span class="ln">134</span>    <span class='hs'>&quot;&quot;&quot;coefft&#x27;s arrays, set at every shell by each iteration of the solver: `gradients` (SDEL), `kappa` (SO), `cp`</span></span>
+<span class="line" id="L135"><span class="ln">135</span><span class='hs'>    (SCP), and `dlnrho_dlnt` (PQDT). Not PHYSIC&#x27;s c_P and d ln rho / d ln T (CP, SQDT; profiles.pyrec_out): Without</span></span>
+<span class="line" id="L136"><span class="ln">136</span><span class='hs'>    rotation, YREC calls PHYSIC for the starting model alone, and they stay that model&#x27;s.&quot;&quot;&quot;</span></span>
+<span class="line" id="L137"><span class="ln">137</span></span>
+<span class="line" id="L138"><span class="ln">138</span>    <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> pulse1_mod</span>
+<span class="line" id="L139"><span class="ln">139</span>    <span class='hk'>from</span> pyrec._translated.solver <span class='hk'>import</span> scrtch_mod</span>
+<span class="line" id="L140"><span class="ln">140</span>    <span class='hk'>return</span> SimpleNamespace(gradients=scrtch_mod.sdel, kappa=scrtch_mod.so, cp=scrtch_mod.scp,</span>
+<span class="line" id="L141"><span class="ln">141</span>                           dlnrho_dlnt=pulse1_mod.pqdt)</span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span></span>
+<span class="line" id="L144"><span class="ln">144</span><span class='hk'>def</span> _per_log_mu(state: State, coefficient: <span class='hb'>float</span>, out=<span class='hk'>None</span>) -&gt; np.ndarray:</span>
+<span class="line" id="L145"><span class="ln">145</span>    <span class='hs'>&quot;&quot;&quot;D over the rise of ln mu from shell j to j + 1, by interface (index 0: between shells 1 and 2), shape</span></span>
+<span class="line" id="L146"><span class="ln">146</span><span class='hs'>    (n_shells - 1,): 0 where neither shell is radiative (`out`, `last_structure()` by default). The rest is the two</span></span>
+<span class="line" id="L147"><span class="ln">147</span><span class='hs'>    shells&#x27; mean; at a convective zone&#x27;s edge, the radiative shell&#x27;s own values, so that the mixed layer reaches the</span></span>
+<span class="line" id="L148"><span class="ln">148</span><span class='hs'>    zone and with it the surface.&quot;&quot;&quot;</span></span>
+<span class="line" id="L149"><span class="ln">149</span></span>
+<span class="line" id="L150"><span class="ln">150</span>    <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> constants_mod</span>
+<span class="line" id="L151"><span class="ln">151</span>    o = <a href="#def-last_structure" title="last_structure in pyrec/physics/thermohaline.py">last_structure</a>() <span class='hk'>if</span> out <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>else</span> out</span>
+<span class="line" id="L152"><span class="ln">152</span>    m = state.n_shells</span>
+<span class="line" id="L153"><span class="ln">153</span>    j = np.arange(<span class='hn'>1</span>, m + <span class='hn'>1</span>)</span>
+<span class="line" id="L154"><span class="ln">154</span>    excess = o.gradients[<span class='hn'>2</span>, j] - o.gradients[<span class='hn'>3</span>, j]                     <span class='hc'># nabla - nabla_ad</span></span>
+<span class="line" id="L155"><span class="ln">155</span>    <span class='hc'># The shells whose values count: radiative, and reached by the solver (before a run&#x27;s first structure, none is).</span></span>
+<span class="line" id="L156"><span class="ln">156</span>    valid = ~np.asarray(state.convective[j], dtype=<span class='hb'>bool</span>) &amp; (excess &lt; <span class='hn'>0.0</span>) &amp; (o.cp[j] &gt; <span class='hn'>0.0</span>) &amp; (o.kappa[j] &gt; <span class='hn'>0.0</span>)</span>
+<span class="line" id="L157"><span class="ln">157</span>    k = j[valid]</span>
+<span class="line" id="L158"><span class="ln">158</span>    <span class='hc'># kappa_T / (delta (nabla - nabla_ad)) at those shells, 0 at the others.</span></span>
+<span class="line" id="L159"><span class="ln">159</span>    factor = np.zeros(m)</span>
+<span class="line" id="L160"><span class="ln">160</span>    factor[valid] = (<span class='hn'>16.0</span> * <span class='hn'>10.0</span> ** (constants_mod.csigl + <span class='hn'>3.0</span> * state.log_temperature[k] - <span class='hn'>2.0</span> * state.log_density[k])</span>
+<span class="line" id="L161"><span class="ln">161</span>                     / (<span class='hn'>3.0</span> * o.kappa[k] * o.cp[k] * np.abs(o.dlnrho_dlnt[k]) * excess[valid]))</span>
+<span class="line" id="L162"><span class="ln">162</span>    count = valid[:-<span class='hn'>1</span>].astype(<span class='hb'>int</span>) + valid[<span class='hn'>1</span>:]</span>
+<span class="line" id="L163"><span class="ln">163</span>    step = np.log(<span class='hn'>10.0</span>) * np.diff(state.log_pressure[j])</span>
+<span class="line" id="L164"><span class="ln">164</span>    here = (count &gt; <span class='hn'>0</span>) &amp; (step &lt; <span class='hn'>0.0</span>)</span>
+<span class="line" id="L165"><span class="ln">165</span>    d = np.zeros(<span class='hb'>max</span>(m - <span class='hn'>1</span>, <span class='hn'>0</span>))</span>
+<span class="line" id="L166"><span class="ln">166</span>    d[here] = coefficient * (factor[:-<span class='hn'>1</span>] + factor[<span class='hn'>1</span>:])[here] / count[here] / step[here]</span>
+<span class="line" id="L167"><span class="ln">167</span>    <span class='hk'>return</span> d</span>
+<span class="line" id="L168"><span class="ln">168</span></span>
+<span class="line" id="L169"><span class="ln">169</span></span>
+<span class="line" id="L170"><span class="ln">170</span><span class='hk'>def</span> thermohaline_coefficients(state: State, coefficient: <span class='hb'>float</span>, out=<span class='hk'>None</span>) -&gt; np.ndarray:</span>
+<span class="line" id="L171"><span class="ln">171</span>    <span class='hs'>&quot;&quot;&quot;The module docstring&#x27;s D for the composition as it is, by interface (index j: between shells j and j + 1; 0 and</span></span>
+<span class="line" id="L172"><span class="ln">172</span><span class='hs'>    n_shells unused), shape (len(state.log_mass),): 0 where mu does not increase outward or neither shell is radiative</span></span>
+<span class="line" id="L173"><span class="ln">173</span><span class='hs'>    (`out`, `last_structure()` by default).&quot;&quot;&quot;</span></span>
+<span class="line" id="L174"><span class="ln">174</span></span>
+<span class="line" id="L175"><span class="ln">175</span>    m = state.n_shells</span>
+<span class="line" id="L176"><span class="ln">176</span>    d = np.zeros(state.log_mass.shape[<span class='hn'>0</span>])</span>
+<span class="line" id="L177"><span class="ln">177</span>    rise = np.diff(np.log(<a href="#def-mean_molecular_weight" title="mean_molecular_weight in pyrec/physics/thermohaline.py">mean_molecular_weight</a>(state.composition[:, <span class='hn'>1</span>:m + <span class='hn'>1</span>])))</span>
+<span class="line" id="L178"><span class="ln">178</span>    d[<span class='hn'>1</span>:m] = <a href="#def-_per_log_mu" title="_per_log_mu in pyrec/physics/thermohaline.py">_per_log_mu</a>(state, coefficient, out) * np.maximum(rise, <span class='hn'>0.0</span>)</span>
+<span class="line" id="L179"><span class="ln">179</span>    <span class='hk'>return</span> d</span>
+<span class="line" id="L180"><span class="ln">180</span></span>
+<span class="line" id="L181"><span class="ln">181</span></span>
+<span class="line" id="L182"><span class="ln">182</span>@accel.njit</span>
+<span class="line" id="L183"><span class="ln">183</span><span class='hk'>def</span> end_of_step(start: np.ndarray, dm: np.ndarray, linear: np.ndarray, own: np.ndarray, tolerance: <span class='hb'>float</span> = <span class='hn'>1.0e-12</span>,</span>
+<span class="line" id="L184"><span class="ln">184</span>                iterations: <span class='hb'>int</span> = <span class='hn'>5000</span>) -&gt; np.ndarray:</span>
+<span class="line" id="L185"><span class="ln">185</span>    <span class='hs'>&quot;&quot;&quot;1 / mu at the end of a step of its diffusion, implicit in D too: the w with</span></span>
+<span class="line" id="L186"><span class="ln">186</span></span>
+<span class="line" id="L187"><span class="ln">187</span><span class='hs'>        dm_j (w_j - start_j) + F_j - F_{j-1} = 0,    F_j = (linear_j + own_j max(ln(w_j / w_{j+1}), 0)) (w_j - w_{j+1}).</span></span>
+<span class="line" id="L188"><span class="ln">188</span></span>
+<span class="line" id="L189"><span class="ln">189</span><span class='hs'>    The flux grows with the difference, so the solution is unique. Newton&#x27;s method, solved for w rather than for its</span></span>
+<span class="line" id="L190"><span class="ln">190</span><span class='hs'>    change, since the change&#x27;s right-hand side would be the difference of the zones&#x27; huge terms; the front of the mixed</span></span>
+<span class="line" id="L191"><span class="ln">191</span><span class='hs'>    layer moves about a shell an iteration, hence their number.</span></span>
+<span class="line" id="L192"><span class="ln">192</span></span>
+<span class="line" id="L193"><span class="ln">193</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L194"><span class="ln">194</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L195"><span class="ln">195</span><span class='hs'>    start : np.ndarray, shape: `(n,)`, dtype: ``float64``</span></span>
+<span class="line" id="L196"><span class="ln">196</span><span class='hs'>        1 / mu by shell, center to surface, at the start of the step.</span></span>
+<span class="line" id="L197"><span class="ln">197</span><span class='hs'>    dm, linear, own : np.ndarray, shape: `(n,)`, `(n - 1,)`, `(n - 1,)`, dtype: ``float64``</span></span>
+<span class="line" id="L198"><span class="ln">198</span><span class='hs'>        By shell and by interface, pyrec.mixing.couplings&#x27; masses and its couplings times the D that does not depend</span></span>
+<span class="line" id="L199"><span class="ln">199</span><span class='hs'>        on mu, and times D over the rise of ln mu.</span></span>
+<span class="line" id="L200"><span class="ln">200</span><span class='hs'>    tolerance : float</span></span>
+<span class="line" id="L201"><span class="ln">201</span><span class='hs'>        The largest relative change of w in the last iteration.</span></span>
+<span class="line" id="L202"><span class="ln">202</span><span class='hs'>    iterations : int</span></span>
+<span class="line" id="L203"><span class="ln">203</span><span class='hs'>        At most so many; then the last w.</span></span>
+<span class="line" id="L204"><span class="ln">204</span></span>
+<span class="line" id="L205"><span class="ln">205</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L206"><span class="ln">206</span>    n = start.shape[<span class='hn'>0</span>]</span>
+<span class="line" id="L207"><span class="ln">207</span>    w = start.copy()</span>
+<span class="line" id="L208"><span class="ln">208</span>    a = np.empty(n - <span class='hn'>1</span>)</span>
+<span class="line" id="L209"><span class="ln">209</span>    known = np.empty(n - <span class='hn'>1</span>)</span>
+<span class="line" id="L210"><span class="ln">210</span>    e = np.empty(n)</span>
+<span class="line" id="L211"><span class="ln">211</span>    u = np.empty(n)</span>
+<span class="line" id="L212"><span class="ln">212</span>    d = np.empty(n)</span>
+<span class="line" id="L213"><span class="ln">213</span>    <span class='hk'>for</span> _ <span class='hk'>in</span> <span class='hb'>range</span>(iterations):</span>
+<span class="line" id="L214"><span class="ln">214</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(n - <span class='hn'>1</span>):</span>
+<span class="line" id="L215"><span class="ln">215</span>            fall = w[i] - w[i + <span class='hn'>1</span>]</span>
+<span class="line" id="L216"><span class="ln">216</span>            a[i] = linear[i]</span>
+<span class="line" id="L217"><span class="ln">217</span>            known[i] = <span class='hn'>0.0</span></span>
+<span class="line" id="L218"><span class="ln">218</span>            <span class='hk'>if</span> fall &gt; <span class='hn'>0.0</span> <span class='hk'>and</span> own[i] &gt; <span class='hn'>0.0</span>:</span>
+<span class="line" id="L219"><span class="ln">219</span>                slope = own[i] * <span class='hn'>2.0</span> * fall / (w[i] + w[i + <span class='hn'>1</span>])        <span class='hc'># own d ln(w) / d w times the fall</span></span>
+<span class="line" id="L220"><span class="ln">220</span>                a[i] += own[i] * np.log(w[i] / w[i + <span class='hn'>1</span>]) + slope</span>
+<span class="line" id="L221"><span class="ln">221</span>                known[i] = slope * fall</span>
+<span class="line" id="L222"><span class="ln">222</span>        <span class='hc'># The tridiagonal system by elimination, as in pyrec.mixing.</span></span>
+<span class="line" id="L223"><span class="ln">223</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(n):</span>
+<span class="line" id="L224"><span class="ln">224</span>            lo = a[i - <span class='hn'>1</span>] / dm[i] <span class='hk'>if</span> i &gt; <span class='hn'>0</span> <span class='hk'>else</span> <span class='hn'>0.0</span></span>
+<span class="line" id="L225"><span class="ln">225</span>            hi = a[i] / dm[i] <span class='hk'>if</span> i &lt; n - <span class='hn'>1</span> <span class='hk'>else</span> <span class='hn'>0.0</span></span>
+<span class="line" id="L226"><span class="ln">226</span>            right = start[i]</span>
+<span class="line" id="L227"><span class="ln">227</span>            <span class='hk'>if</span> i &lt; n - <span class='hn'>1</span>:</span>
+<span class="line" id="L228"><span class="ln">228</span>                right += known[i] / dm[i]</span>
+<span class="line" id="L229"><span class="ln">229</span>            <span class='hk'>if</span> i &gt; <span class='hn'>0</span>:</span>
+<span class="line" id="L230"><span class="ln">230</span>                right -= known[i - <span class='hn'>1</span>] / dm[i]</span>
+<span class="line" id="L231"><span class="ln">231</span>            g = <span class='hn'>1.0</span> + lo * e[i - <span class='hn'>1</span>] <span class='hk'>if</span> i &gt; <span class='hn'>0</span> <span class='hk'>else</span> <span class='hn'>1.0</span></span>
+<span class="line" id="L232"><span class="ln">232</span>            e[i] = g / (g + hi)</span>
+<span class="line" id="L233"><span class="ln">233</span>            u[i] = hi / (g + hi)</span>
+<span class="line" id="L234"><span class="ln">234</span>            d[i] = (right + lo * d[i - <span class='hn'>1</span>]) / (g + hi) <span class='hk'>if</span> i &gt; <span class='hn'>0</span> <span class='hk'>else</span> right / (g + hi)</span>
+<span class="line" id="L235"><span class="ln">235</span>        change = <span class='hn'>0.0</span></span>
+<span class="line" id="L236"><span class="ln">236</span>        new = d[n - <span class='hn'>1</span>]</span>
+<span class="line" id="L237"><span class="ln">237</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(n - <span class='hn'>1</span>, -<span class='hn'>1</span>, -<span class='hn'>1</span>):</span>
+<span class="line" id="L238"><span class="ln">238</span>            <span class='hk'>if</span> i &lt; n - <span class='hn'>1</span>:</span>
+<span class="line" id="L239"><span class="ln">239</span>                new = d[i] + u[i] * new</span>
+<span class="line" id="L240"><span class="ln">240</span>            change = <span class='hb'>max</span>(change, <span class='hb'>abs</span>(new - w[i]) / w[i])</span>
+<span class="line" id="L241"><span class="ln">241</span>            w[i] = new</span>
+<span class="line" id="L242"><span class="ln">242</span>        <span class='hk'>if</span> change &lt;= tolerance:</span>
+<span class="line" id="L243"><span class="ln">243</span>            <span class='hk'>break</span></span>
+<span class="line" id="L244"><span class="ln">244</span>    <span class='hk'>return</span> w</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>

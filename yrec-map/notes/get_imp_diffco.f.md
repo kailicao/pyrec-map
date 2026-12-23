@@ -14,8 +14,6 @@ a_i = -\alpha_i D_{i-1/2},\qquad b_i = 1 + \alpha_i(D_{i-1/2} + D_{i+1/2}),\qqua
 ```
 with zero-flux ends: $`a_1 = 0`$, $`b_1 = 1 + \alpha_1 D_{3/2}`$, and $`c_N = 0`$, $`b_N = 1 + \alpha_N D_{N-1/2}`$. This is the backward-Euler matrix for $`\partial X/\partial t = \partial_x(D\,\partial_x X)`$ on the solver's grid, as far as can be told from the code alone.
 
-**Changed since `rp_1`.** Declarations only: `IMPLICIT NONE`, and the array size `JSON` from `DIMENSIONS_MOD`.
-
 ### GET_IMP_DIFFCO
 
 Updates the diffusion coefficients for the last change in $`X`$ and rebuilds the implicit tridiagonal matrix (equations above).

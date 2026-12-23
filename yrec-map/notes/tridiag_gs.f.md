@@ -7,9 +7,7 @@
 - **Output:** the solution `EX`.
 - **Modules:** `DIMENSIONS_MOD` (the array size `JSON`) only.
 
-> **Question** ([lines 17–27](https://github.com/yreclab/yrec/blob/7be4133/src/tridiag_gs.f#L17-L27)). **The same algorithm four times.** [TRIDIA](tridia.f.md#tridia), [CTRIDI](ctridi.f.md#ctridi), [GETQUA](getqua.f.md#getqua), and `TRIDIAG_GS` each code the Thomas algorithm; this one is the only general version. Could the others call it?
-
-**Changed since `rp_1`.** Declarations only: `JSON` from `DIMENSIONS_MOD`, `IMPLICIT NONE`.
+> **Question** ([lines 17–27](https://github.com/yreclab/yrec/blob/9568e13/src/tridiag_gs.f#L17-L27)). **The same algorithm four times.** [TRIDIA](tridia.f.md#tridia), [CTRIDI](ctridi.f.md#ctridi), [GETQUA](getqua.f.md#getqua), and `TRIDIAG_GS` each code the Thomas algorithm; this one is the only general version. Could the others call it?
 
 ### TRIDIAG_GS
 

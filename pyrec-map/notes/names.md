@@ -63,6 +63,7 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `log_temperature` | tl |
 | `x` | x |
 | `z` | z |
+| `composition` | hcomp(:, j) |
 | `ionization` | fxion |
 | `kappa` | o |
 | `log_kappa` | ol |
@@ -259,8 +260,8 @@ Two small modules hold what YREC's PHYSIC computed, since PHYSIC itself is dropp
 | `iterations` | niter |
 | `new_envelope` | lnew |
 | `reset` | lreset |
-| `envelope_triangle_size` | ftri |
-| `store_index` | istore |
+| `envelope_triangle_orientation` | ftri |
+| `stored_envelope_corner` | istore |
 | `log_luminosity` | bl |
 | `log_teff` | teffl |
 | `in_atmosphere` | latmo |

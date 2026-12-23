@@ -9,9 +9,7 @@
 
 **Design.** Besides printing, it recomputes `TEFFLmin` and `TEFFLmax` in `ALATM02_MOD`, with the same formulas as ALTABINIT, so it has a (harmless) side effect.
 
-> **Question** ([lines 44–45](https://github.com/yreclab/yrec/blob/7be4133/src/alprint.f#L44-L45)). **Side effect.** ALPRINT writes `TEFFLmin` and `TEFFLmax` into `ALATM02_MOD`, with the formulas ALTABINIT has already applied ([altabinit.f, lines 63–64](https://github.com/yreclab/yrec/blob/7be4133/src/altabinit.f#L63-L64)). Is this left over from a time when ALTABINIT did not set them?
-
-**Changed since `rp_1`.** Declarations only: COMMON blocks to modules (`/ALATM01/`, `/ALATM02/`, `/LUOUT/` to `IOUNITS_MOD`; the unused `/ALATM03/` and `/ALATM04/` dropped, though a stray declaration of `LALTPTau100` remains, unused? ([line 25](https://github.com/yreclab/yrec/blob/7be4133/src/alprint.f#L25))), `IMPLICIT NONE`.
+> **Question** ([lines 44–45](https://github.com/yreclab/yrec/blob/9568e13/src/alprint.f#L44-L45)). **Side effect.** ALPRINT writes `TEFFLmin` and `TEFFLmax` into `ALATM02_MOD`, with the formulas ALTABINIT has already applied ([altabinit.f, lines 63–64](https://github.com/yreclab/yrec/blob/9568e13/src/altabinit.f#L63-L64)). Is this left over from a time when ALTABINIT did not set them?
 
 ### ALPRINT
 

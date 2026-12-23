@@ -8,5 +8,3 @@
 - `GLXmin`, `GLXmax`: the extremes of $`\log g`$ over all rows.
 
 Read by [`ALSURFP`](alsurfp.f.md#alsurfp), which checks each request against them, and `ALPRINT`.
-
-**Changed since `rp_1`.** New file: `COMMON/ALATM02/` as a module.

@@ -7,5 +7,3 @@
 - `ZSLAOLL(104,52)`, `ZSRHOL(104,52)`: $`\log\kappa`$ and $`\log\rho`$ at those entries; `ZSDORL(104,52)`: the spline's second derivatives, from [`CSPLINE`](cspline.f.md#cspline).
 
 **Design.** A blanket `USE ZSLAOL_MOD` in each routine.
-
-**Changed since `rp_1`.** New file: `COMMON/ZSLAOL/` as a module.

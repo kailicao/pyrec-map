@@ -1,0 +1,938 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>pyrec/mesa/families.py · PyREC scaffolding (from YREC development, 9568e13)</title><link rel='icon' type='image/svg+xml' href='../../logo.svg'><script>function hlLines(){document.querySelectorAll('.line.hl').forEach(function(e){e.classList.remove('hl')});var m=location.hash.match(/^#([LP])(\d+)(?:-[LP](\d+))?$/);if(!m)return;var first=null;var col=document.querySelector('aside.codecol');if(col)col.dataset.view=m[1]==='P'?'p':'f';for(var i=+m[2];i<=+(m[3]||m[2]);i++){var e=document.getElementById(m[1]+i);if(!e)continue;e.classList.add('hl');first=first||e;for(var p=e.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;}if(!first)return;var pane=first.closest('.panes');if(pane){pane.scrollTop=first.offsetTop-pane.clientHeight/2;}else first.scrollIntoView({block:'center'});}addEventListener('hashchange',hlLines);addEventListener('DOMContentLoaded',hlLines);document.addEventListener('click',function(ev){var a=ev.target.closest&&ev.target.closest('a[href^="#L"],a[href^="#P"]');if(!a||!document.querySelector('aside.codecol'))return;ev.preventDefault();history.pushState(null,'',a.getAttribute('href'));hlLines();});</script><link rel='stylesheet' href='../../style.css'><script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']]}};</script><script async src='https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js'></script><script type='module'>import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.esm.min.mjs';document.querySelectorAll('pre > code.language-mermaid').forEach(c=>{const d=document.createElement('div');d.className='mermaid';d.textContent=c.textContent;c.parentElement.replaceWith(d);});mermaid.initialize({startOnLoad:false,flowchart:{wrappingWidth:400},theme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'default'});mermaid.run();</script></head><body><div class='banner'>This site is under development and contains unvetted AI-generated content. It is not part of YREC's official documentation; please refer to the <a href='https://yrec.readthedocs.io/en/latest/'>YREC documentation</a>.</div>
+<header class='top'><img class='logo' src='../../logo.svg' alt=''><a href='../../index.html'>PyREC scaffolding (from YREC development, 9568e13)</a><span class='muted'>/ pyrec / mesa/families.py</span><a class='gl-link' href='../../glossary.html'>Glossary</a></header><div class='page'><nav class='toc'><div class='toc-head'><span class='toc-title'>On this page</span><button type='button' class='toc-toggle'>hide</button></div><ol><li><a href='#definitions'>Definitions</a><ol><li><a href='#def-_module_level_'>(module level)</a></li><li><a href='#def-_function'>_function</a></li><li><a href='#def-_species'>_species</a></li><li><a href='#def-MesaOpacity'>MesaOpacity</a></li><li><a href='#def-MesaOpacity.__init__'>MesaOpacity.__init__</a></li><li><a href='#def-MesaOpacity.domain'>MesaOpacity.domain</a></li><li><a href='#def-MesaOpacity.point'>MesaOpacity.point</a></li><li><a href='#def-MesaOpacity.kernel_args'>MesaOpacity.kernel_args</a></li><li><a href='#def-MesaOpacity.plain'>MesaOpacity.plain</a></li><li><a href='#def-MesaEOS'>MesaEOS</a></li><li><a href='#def-MesaEOS.__init__'>MesaEOS.__init__</a></li><li><a href='#def-MesaEOS.point'>MesaEOS.point</a></li><li><a href='#def-MesaEOS.update_hints'>MesaEOS.update_hints</a></li><li><a href='#def-MesaEOS.check_mixture'>MesaEOS.check_mixture</a></li><li><a href='#def-MesaEOS.kernel_args'>MesaEOS.kernel_args</a></li><li><a href='#def-MesaEOS.plain'>MesaEOS.plain</a></li><li><a href='#def-_screen_work'>_screen_work</a></li><li><a href='#def-_screen_work.f8'>_screen_work.f8</a></li><li><a href='#def-_screen_ratios'>_screen_ratios</a></li><li><a href='#def-_shell_ratios'>_shell_ratios</a></li><li><a href='#def-MesaScreening'>MesaScreening</a></li><li><a href='#def-MesaScreening.__init__'>MesaScreening.__init__</a></li><li><a href='#def-MesaScreening.point'>MesaScreening.point</a></li><li><a href='#def-MesaScreening.kernel_args'>MesaScreening.kernel_args</a></li><li><a href='#def-MesaScreening.shell_factors'>MesaScreening.shell_factors</a></li><li><a href='#def-MesaScreening.burn'>MesaScreening.burn</a></li><li><a href='#def-MesaScreening.plain'>MesaScreening.plain</a></li><li><a href='#def-_listed'>_listed</a></li><li><a href='#def-_interp_log10'>_interp_log10</a></li></ol></li></ol></nav><main class='textcol'>
+<h1>mesa/families.py</h1>
+<p class='muted'>pyrec: 533 lines · 28 definitions</p>
+<pre class='doc'>pyrec&#x27;s families that take one ingredient of the physics from MESA (the wrappers of pyrec.mesa), for runs that
+plug MESA&#x27;s defaults into YREC&#x27;s physics one at a time.
+
+MesaOpacity&#x27;s compiled `point` calls MESA&#x27;s kap (shim_kap.f90) through ctypes, which Numba compiles to a direct call:
+MESA&#x27;s eos and kap at each point, about 20 microseconds on OSC&#x27;s Cardinal. Numba does not cache a function that
+calls a ctypes function (its address belongs to the process), so a run with a MESA family compiles its chains anew
+in each process. MESA is set up in the process that installs the family (`kernel_args`), with the family&#x27;s
+settings, once per process.
+
+Classes
+-------
+MesaOpacity : MESA&#x27;s opacity (radiative and conductive, kap_get), in place of YREC&#x27;s.
+MesaEOS : MESA&#x27;s equation of state (eosPT_get), in place of YREC&#x27;s.
+MesaScreening : MESA&#x27;s screening (Chugunov et al. 2007 by default) in place of YREC&#x27;s on reactions 1-7, with
+    tabulated factors on their rates optionally (pyrec.physics.rates.TabulatedRates).</pre>
+
+
+<h2 id='definitions'>Definitions</h2>
+<section class='def' id='def-_module_level_'><h3><span class='kind'>module code</span>(module level)</h3>
+
+<details><summary>External calls (4)</summary><p><code>ctypes.POINTER</code> ×4, <code>float</code>, <code>math.log</code>, <code>numpy.array</code> ×5</p></details>
+</section>
+<section class='def' id='def-_function'><h3><span class='kind'>function</span>_function</h3>
+<p class='muted'><a href='#L44-L48'>lines 44–48</a></p>
+
+<p><strong>Called by</strong> <a href='#def-_module_level_'>(module level)</a> ×3</p>
+<details><summary>External calls (1)</summary><p><code>getattr</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-library' title='library in pyrec/mesa/__init__.py'>library</a><a class='at' href='#L45' title='the call, line 45'>45</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_species'><h3><span class='kind'>function</span>_species</h3>
+<p class='muted'><a href='#L71-L88'>lines 71–88</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>pyrec.mesa.species_fractions, into xa (compiled).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaEOS.point'>MesaEOS.point</a>, <a href='#def-MesaOpacity.point'>MesaOpacity.point</a></p>
+<details><summary>External calls (2)</summary><p><code>max</code>, <code>range</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L70' title='the call, line 70'>70</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaOpacity'><h3><span class='kind'>class</span>MesaOpacity</h3>
+<p class='muted'><a href='#L91-L140'>lines 91–140</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>MESA&#x27;s opacity in place of YREC&#x27;s: kap_get, radiative and conductive (MESA&#x27;s electron conduction on by
+default), with the free electrons and the degeneracy from MESA&#x27;s eos at the point, on the point&#x27;s composition
+mapped onto MESA&#x27;s eight species (pyrec.mesa.species_fractions). It serves every point; one where MESA&#x27;s kap fails
+gives NaN, and in the interior the step is then retried with half its length.
+
+Parameters
+----------
+**settings
+    pyrec.mesa.kap.init&#x27;s: kap_file_prefix, kap_lowT_prefix, aesopus_filename, zbase, use_type2, and other
+    controls of MESA&#x27;s &amp;kap namelist; MESA&#x27;s defaults for the rest (Type 2 off).</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-MesaOpacity.__init__'><h3><span class='kind'>method</span>MesaOpacity.__init__</h3>
+<p class='muted'><a href='#L107-L111'>lines 107–111</a></p>
+
+<details><summary>External calls (2)</summary><p><code>dict</code>, <code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-library' title='library in pyrec/mesa/__init__.py'>library</a><a class='at' href='#L110' title='the call, line 110'>110</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaOpacity.domain'><h3><span class='kind'>method</span>MesaOpacity.domain</h3>
+<p class='muted'><a href='#L113-L119'>lines 113–119</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The mixture alone, as `kap_file_prefix` names it (MESA&#x27;s default is GS98): MESA blends its tables with
+formulas beyond them.</pre></details>
+
+
+<details><summary>External calls (3)</summary><p><code>named.items</code>, <code>next</code>, <code>self.settings.get</code></p></details>
+
+
+</section>
+<section class='def' id='def-MesaOpacity.point'><h3><span class='kind'>method</span>MesaOpacity.point</h3>
+<p class='muted'><a href='#L123-L130'>lines 123–130</a></p>
+
+<details><summary>External calls (2)</summary><p><code>_kap_get</code>, <code>numpy.log10</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L122' title='the call, line 122'>122</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_species' title='_species in pyrec/mesa/families.py'>_species</a><a class='at' href='#L125' title='the call, line 125'>125</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaOpacity.kernel_args'><h3><span class='kind'>method</span>MesaOpacity.kernel_args</h3>
+<p class='muted'><a href='#L132-L134'>lines 132–134</a></p>
+
+<p><strong>Called by</strong> <a href='#def-MesaOpacity.plain'>MesaOpacity.plain</a></p>
+<details><summary>External calls (2)</summary><p><code>len</code>, <code>numpy.zeros</code> ×3</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/kap.py.html#def-init' title='init in pyrec/mesa/kap.py'>init</a><a class='at' href='#L133' title='the call, line 133'>133</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaOpacity.plain'><h3><span class='kind'>method</span>MesaOpacity.plain</h3>
+<p class='muted'><a href='#L136-L140'>lines 136–140</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>`point`&#x27;s first four values (the compiled kernel, so that the two agree to the last bit).</pre></details>
+
+
+<details><summary>External calls (4)</summary><p><code>float</code> ×5, <code>numpy.ascontiguousarray</code>, <code>tuple</code>, <code>type</code></p></details>
+
+
+</section>
+<section class='def' id='def-MesaEOS'><h3><span class='kind'>class</span>MesaEOS</h3>
+<p class='muted'><a href='#L143-L272'>lines 143–272</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>MESA&#x27;s equation of state in place of YREC&#x27;s: eosPT_get at the point&#x27;s gas pressure (P less MESA&#x27;s radiation
+pressure, a T^4 / 3) and T, on the point&#x27;s composition mapped onto MESA&#x27;s eight species
+(pyrec.mesa.species_fractions), with MESA&#x27;s default controls (or an inlist&#x27;s). It replaces YREC&#x27;s whole result,
+as YREC&#x27;s OPAL 2006 table does where it covers a point (oeqos06.f), and serves every point:
+
+- QDP = 1 / chi_rho and QDT = -chi_T / chi_rho (MESA&#x27;s chi_rho, chi_T, of the total pressure), QCP = MESA&#x27;s c_P,
+  DELA = MESA&#x27;s grad_ad, ETA = MESA&#x27;s eta;
+- BETA = P_gas / P, BETAI = 1 / BETA, BETA14 = 4 (1 - BETA) / BETA (eqstat2.f&#x27;s), RMU = P_gas / (rho T);
+- AMU = the ions per unit mass (sum of X_i / A_i over the species, in units of the atomic mass unit), EMU = MESA&#x27;s
+  free electrons per nucleon (exp(lnfree_e));
+- with `want_derivatives`, the second derivatives as YREC defines them (eqrelv.f): QDTT, QDTP the derivatives of
+  QDT in ln T at constant P and in ln P at constant T, QCPT, QCPP and QAT, QAP those of ln c_P and ln grad_ad,
+  from MESA&#x27;s partial derivatives in ln rho and ln T (d/dlnT|_P = d/dlnT|_rho + QDT d/dlnrho|_T,
+  d/dlnP|_T = QDP d/dlnrho|_T); without, zeros, as YREC&#x27;s.
+
+The ionization fractions (FXION) are YREC&#x27;s: MESA does not give its H+, He+, He++ fractions, and YREC&#x27;s
+conductive opacity weighs hydrogen and helium by them (condopacpint.f), so YREC&#x27;s EOS is called first at each
+point for them (and for its Saha guess), its result otherwise unused. Left as they came, the fractions were those
+of whatever point YREC&#x27;s EOS last served, and the solar case at 4.57 Gyr came out 0.08 dex brighter than with
+YREC&#x27;s EOS; with them, MESA&#x27;s EOS changes it by about 0.003 dex at 0.1 Gyr (Dec 17, 2026). The Saha counter and the
+tables&#x27; search guesses are left as they come. A point MESA&#x27;s eos cannot serve (P at or below the radiation
+pressure, or MESA&#x27;s ierr) gives NaN, and the step is retried with half
+its length.
+
+Parameters
+----------
+inlist : str, optional
+    An inlist file with MESA&#x27;s &amp;eos namelist (pyrec.mesa.eos.init); &#x27;&#x27; for MESA&#x27;s defaults. MESA&#x27;s eos takes one
+    setup a process, which MesaOpacity&#x27;s kap shares: With an inlist, MesaEOS must set it up first, or the call
+    raises.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-MesaEOS.__init__'><h3><span class='kind'>method</span>MesaEOS.__init__</h3>
+<p class='muted'><a href='#L180-L185'>lines 180–185</a></p>
+
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-library' title='library in pyrec/mesa/__init__.py'>library</a><a class='at' href='#L183' title='the call, line 183'>183</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaEOS.point'><h3><span class='kind'>method</span>MesaEOS.point</h3>
+<p class='muted'><a href='#L189-L238'>lines 189–238</a></p>
+
+<details><summary>External calls (5)</summary><p><code>_eos_pt</code>, <code>_yrec_point</code>, <code>numpy.exp</code>, <code>numpy.log10</code>, <code>range</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L188' title='the call, line 188'>188</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_species' title='_species in pyrec/mesa/families.py'>_species</a><a class='at' href='#L202' title='the call, line 202'>202</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaEOS.update_hints'><h3><span class='kind'>method</span>MesaEOS.update_hints</h3>
+<p class='muted'><a href='#L242-L244'>lines 242–244</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>No search guesses: they stay as they are.</pre></details>
+
+
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L241' title='the call, line 241'>241</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaEOS.check_mixture'><h3><span class='kind'>method</span>MesaEOS.check_mixture</h3>
+<p class='muted'><a href='#L246-L247'>lines 246–247</a></p>
+
+
+
+</section>
+<section class='def' id='def-MesaEOS.kernel_args'><h3><span class='kind'>method</span>MesaEOS.kernel_args</h3>
+<p class='muted'><a href='#L249-L254'>lines 249–254</a></p>
+
+<p><strong>Called by</strong> <a href='#def-MesaEOS.plain'>MesaEOS.plain</a></p>
+<details><summary>External calls (2)</summary><p><code>len</code> ×2, <code>numpy.zeros</code> ×6</p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/eos.py.html#def-init' title='init in pyrec/mesa/eos.py'>init</a><a class='at' href='#L250' title='the call, line 250'>250</a></span><span class='arrow'>→</span><span class='call'><a href='../../pyrec-map/mesa/eos.py.html#def-result_names' title='result_names in pyrec/mesa/eos.py'>result_names</a><a class='at' href='#L251' title='the call, line 251'>251</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaEOS.plain'><h3><span class='kind'>method</span>MesaEOS.plain</h3>
+<p class='muted'><a href='#L256-L272'>lines 256–272</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>eqstat&#x27;s 29 arguments and 22 returns (pyrec._translated.eos.eqstat.eqstat), from `point` on the composition
+the envelope&#x27;s chain takes: the model&#x27;s surface species, with X, 1 - X - Z, and Z the call&#x27;s
+(hook.envelope_composition). The calls that reach it are the envelope&#x27;s integration&#x27;s, the output&#x27;s, and the
+few interior points the chains hand back (120 in the solar case&#x27;s first 32 models), whose own CNO eqstat&#x27;s
+arguments do not carry; without lderiv, qdtt ... qcpp come back as passed in, as eqstat&#x27;s do.</pre></details>
+
+
+<details><summary>External calls (6)</summary><p><code>bool</code> ×2, <code>float</code> ×13, <code>int</code> ×2, <code>numpy.zeros</code>, <code>tuple</code> ×2, <code>type</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/hook.py.html#def-envelope_composition' title='envelope_composition in pyrec/support/hook.py'>envelope_composition</a><a class='at' href='#L267' title='the call, line 267'>267</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_screen_work'><h3><span class='kind'>function</span>_screen_work</h3>
+<p class='muted'><a href='#L285-L302'>lines 285–302</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>The arrays _screen_ratios works in.
+
+Returns
+-------
+tuple
+    xfrac, utot, dscr, dsct (engeb&#x27;s layout, 14 each), MESA&#x27;s ln f and its two slopes (7 each), MESA&#x27;s ierr
+    (int32, 1), the nuclei (four arrays of 7), and the results: ln f_MESA - U_YREC and the differences of the
+    slopes in ln T and ln rho (8 each, [1..7]).</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.kernel_args'>MesaScreening.kernel_args</a>, <a href='#def-MesaScreening.shell_factors'>MesaScreening.shell_factors</a></p>
+<details><summary>External calls (2)</summary><p><code>f8</code> ×10, <code>numpy.zeros</code></p></details>
+
+
+</section>
+<section class='def' id='def-_screen_work.f8'><h3><span class='kind'>function</span>_screen_work.f8</h3>
+<p class='muted'><a href='#L297-L298'>lines 297–298</a></p>
+
+<details><summary>External calls (1)</summary><p><code>numpy.zeros</code></p></details>
+
+
+</section>
+<section class='def' id='def-_screen_ratios'><h3><span class='kind'>function</span>_screen_ratios</h3>
+<p class='muted'><a href='#L306-L351'>lines 306–351</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>MESA&#x27;s screening against YREC&#x27;s for reactions 1-7 at a point.
+
+w[12][i] = ln f_MESA - U_i, and w[13][i] and w[14][i] the differences of their derivatives in ln T and in ln rho.
+U_i, DSCT_i, and DSCR_i as engeb.f computes them (Fortran lines 507-533 and 618-710; RATES&#x27;s the same, without
+deuterium: xh2 = 0); MESA&#x27;s from the same composition sums (abar = 1 / AMU, zbar = EMU / AMU, z2bar = ZET / AMU),
+so that only the screening&#x27;s formula changes. Returns MESA&#x27;s ierr (0: done), also left in w[7][0].</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.point'>MesaScreening.point</a>, <a href='#def-_shell_ratios'>_shell_ratios</a></p>
+<details><summary>External calls (7)</summary><p><code>_screen</code>, <code>_translated.network.engeb._engeb_comp_sums_nb</code>, <code>_translated.network.engeb._engeb_fprf_nb</code>, <code>_translated.network.engeb._engeb_screen_nb</code>, <code>math.exp</code> ×4, <code>math.sqrt</code> ×4, <code>range</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L305' title='the call, line 305'>305</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_shell_ratios'><h3><span class='kind'>function</span>_shell_ratios</h3>
+<p class='muted'><a href='#L355-L371'>lines 355–371</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>log10 of MESA&#x27;s screening over YREC&#x27;s in each shell above TCUT(1), into table[k, i] (reaction k + 1, shell i),
+as RATES screens the burning&#x27;s rates there: from the shell&#x27;s density, temperature, and composition at the call.
+Stops at a failure of MESA&#x27;s, its ierr left in w[7][0].</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.shell_factors'>MesaScreening.shell_factors</a></p>
+<details><summary>External calls (1)</summary><p><code>range</code> ×2</p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L354' title='the call, line 354'>354</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_screen_ratios' title='_screen_ratios in pyrec/mesa/families.py'>_screen_ratios</a><a class='at' href='#L366' title='the call, line 366'>366</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening'><h3><span class='kind'>class</span>MesaScreening</h3>
+<p class='muted'><a href='#L374-L517'>lines 374–517</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>MESA&#x27;s screening in place of YREC&#x27;s on reactions 1-7 (the pp chain&#x27;s and the CN cycle&#x27;s proton captures).
+
+Each rate is multiplied by f_MESA / e^U, U YREC&#x27;s screening exponent (weak screening below WEAKSCREENING, the
+suite&#x27;s 30, so everywhere) and f_MESA MESA&#x27;s screening factor by its `mode` (Chugunov et al. 2007, MESA&#x27;s
+default), from the same composition sums. Optionally, tabulated factors on the rates too (TabulatedRates&#x27;s), for a
+run with both MESA&#x27;s rates and MESA&#x27;s screening.
+
+In the energy generation, the factor goes into SSTANDARD at each point, and its slopes into d eps / d ln T and
+d eps / d ln rho (PET and PEP, sums of DG_i times the rates&#x27; slopes). In the burning, the factor in each shell
+multiplies the rates RATES stores (HR1-HR7), from the shell&#x27;s density, temperature, and composition at the call,
+which RATES reads too (mix.set_shell_rate_factors). Not covered, as for TabulatedRates: the alpha captures and the
+triple-alpha reaction (8, 10-12), Be7&#x27;s electron capture (SSTANDARD 15), which YREC does not screen, and Be7 + p
+(16), which YREC screens apart from reactions 1-7 and which keeps YREC&#x27;s screening here; rotation&#x27;s
+own burning (rotmix.f&#x27;s call of RATES); the timestep&#x27;s estimate of the burning (xtime.f&#x27;s call of RATES); and the
+neutrino fluxes of main.f&#x27;s output block.
+
+Parameters
+----------
+factors : dict, optional
+    As TabulatedRates&#x27;s: reaction name -&gt; log10 of the factor on YREC&#x27;s rate, on `log_t`. None: no factors.
+log_t : array_like, optional
+    The factors&#x27; log10 T (K); needed with `factors`.
+mode : str
+    MESA&#x27;s screening: &#x27;chugunov&#x27; (default, MESA&#x27;s), &#x27;extended&#x27;, or &#x27;salpeter&#x27;.
+
+Attributes
+----------
+mode : str
+    MESA&#x27;s screening, as given.
+
+Static Methods
+--------------
+point : engeb&#x27;s kernel with MESA&#x27;s screening (and the factors) on reactions 1-7.
+
+Methods
+-------
+kernel_args : TabulatedRates&#x27;s arguments, with MESA set up, the mode, and the work arrays.
+shell_factors : log10 of each reaction&#x27;s factor in each shell, from a state.
+burn : mix.f&#x27;s burning with the shells&#x27; factors.
+plain : `point`&#x27;s 11 results, on the translated engeb module&#x27;s saved scalars.</pre></details>
+
+
+
+
+</section>
+<section class='def' id='def-MesaScreening.__init__'><h3><span class='kind'>method</span>MesaScreening.__init__</h3>
+<p class='muted'><a href='#L421-L429'>lines 421–429</a></p>
+
+<details><summary>External calls (5)</summary><p><code>ValueError</code>, <code>numpy.array</code>, <code>numpy.zeros</code>, <code>sorted</code>, <code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-library' title='library in pyrec/mesa/__init__.py'>library</a><a class='at' href='#L423' title='the call, line 423'>423</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening.point'><h3><span class='kind'>method</span>MesaScreening.point</h3>
+<p class='muted'><a href='#L433-L464'>lines 433–464</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>engeb&#x27;s kernel (Network.point) with SSTANDARD 1-7 times MESA&#x27;s screening over YREC&#x27;s (and the tabulated
+factors) at the point, and the factors&#x27; slopes added to PEP and PET: the 11 results and status (1: MESA&#x27;s
+screening failed).</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/rates.f.html'>rates._scale</a> <span class='muted'>(rates.f)</span></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>_default_point</code>, <code>math.exp</code>, <code>range</code> ×3</p></details>
+<details open><summary>Flowchart of its calls, in order (3)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L432' title='the call, line 432'>432</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_screen_ratios' title='_screen_ratios in pyrec/mesa/families.py'>_screen_ratios</a><a class='at' href='#L446' title='the call, line 446'>446</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_listed' title='_listed in pyrec/mesa/families.py'>_listed</a><a class='at' href='#L452' title='the call, line 452'>452</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening.kernel_args'><h3><span class='kind'>method</span>MesaScreening.kernel_args</h3>
+<p class='muted'><a href='#L466-L470'>lines 466–470</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>TabulatedRates&#x27;s arguments, after MESA&#x27;s setup, with the mode and the work arrays.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.plain'>MesaScreening.plain</a></p>
+<details><summary>External calls (1)</summary><p><code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (2)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-setup' title='setup in pyrec/mesa/__init__.py'>setup</a><a class='at' href='#L469' title='the call, line 469'>469</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_screen_work' title='_screen_work in pyrec/mesa/families.py'>_screen_work</a><a class='at' href='#L470' title='the call, line 470'>470</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening.shell_factors'><h3><span class='kind'>method</span>MesaScreening.shell_factors</h3>
+<p class='muted'><a href='#L472-L493'>lines 472–493</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>log10 of each reaction&#x27;s factor (1-7: MESA&#x27;s screening over YREC&#x27;s, plus the tabulated factor) in each
+shell above TCUT(1), shape (7, shells + 1), from the state&#x27;s density, temperature, and composition.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.burn'>MesaScreening.burn</a></p>
+<details><summary>External calls (6)</summary><p><code>RuntimeError</code>, <code>enumerate</code>, <code>float</code> ×6, <code>int</code> ×3, <code>numpy.zeros</code>, <code>range</code></p></details>
+<details open><summary>Flowchart of its calls, in order (4)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-setup' title='setup in pyrec/mesa/__init__.py'>setup</a><a class='at' href='#L480' title='the call, line 480'>480</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_screen_work' title='_screen_work in pyrec/mesa/families.py'>_screen_work</a><a class='at' href='#L482' title='the call, line 482'>482</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_shell_ratios' title='_shell_ratios in pyrec/mesa/families.py'>_shell_ratios</a><a class='at' href='#L483' title='the call, line 483'>483</a></span><span class='arrow'>→</span><span class='call'><a href='#def-_interp_log10' title='_interp_log10 in pyrec/mesa/families.py'>_interp_log10</a><a class='at' href='#L492' title='the call, line 492'>492</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening.burn'><h3><span class='kind'>method</span>MesaScreening.burn</h3>
+<p class='muted'><a href='#L495-L504'>lines 495–504</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>mix.f&#x27;s burning (Network.burn) with the shells&#x27; factors on HR1-HR7 (`shell_factors`).</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/mix.f.html'>mix.set_rate_factors</a> <span class='muted'>(mix.f)</span></li>
+<li><a href='../../yrec-map/mix.f.html'>mix.set_shell_rate_factors</a> <span class='muted'>(mix.f)</span></li>
+</ul>
+<details><summary>External calls (3)</summary><p><code>numpy.arange</code>, <code>numpy.zeros</code> ×3, <code>super</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/mesa/__init__.py.html#def-setup' title='setup in pyrec/mesa/__init__.py'>setup</a><a class='at' href='#L498' title='the call, line 498'>498</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-MesaScreening.plain'><h3><span class='kind'>method</span>MesaScreening.plain</h3>
+<p class='muted'><a href='#L506-L517'>lines 506–517</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>`point`&#x27;s 11 results (the compiled kernel, on the translated engeb module&#x27;s saved scalars); where MESA&#x27;s
+screening fails, hook.PointFailure, which has the solver retry the step (and ends a run elsewhere).</pre></details>
+
+
+<p><strong>Calls into the translation</strong> <span class='muted'>(each on its Fortran file's page)</span></p><ul class='calls'>
+<li><a href='../../yrec-map/rates.f.html'>rates.TabulatedRates.kernel_args_out</a> <span class='muted'>(rates.f)</span></li>
+</ul>
+<details><summary>External calls (6)</summary><p><code>float</code> ×2, <code>int</code>, <code>numpy.ascontiguousarray</code>, <code>pyrec.support.hook.PointFailure</code>, <code>tuple</code>, <code>type</code></p></details>
+
+
+</section>
+<section class='def' id='def-_listed'><h3><span class='kind'>function</span>_listed</h3>
+<p class='muted'><a href='#L521-L527'>lines 521–527</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>Whether reaction i has a tabulated factor.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.point'>MesaScreening.point</a></p>
+<details><summary>External calls (1)</summary><p><code>range</code></p></details>
+<details open><summary>Flowchart of its calls, in order (1)</summary><div class='outline'><div class='seq'><span class='call'><a href='../../pyrec-map/support/accel.py.html#def-njit' title='njit in pyrec/support/accel.py'>njit</a><a class='at' href='#L520' title='the call, line 520'>520</a></span></div></div></details>
+
+</section>
+<section class='def' id='def-_interp_log10'><h3><span class='kind'>function</span>_interp_log10</h3>
+<p class='muted'><a href='#L530-L533'>lines 530–533</a></p>
+
+<details open><summary>Docstring</summary><pre class='doc'>TabulatedRates&#x27;s factor (log10) at log T t: linear between the nodes, constant beyond.</pre></details>
+
+
+<p><strong>Called by</strong> <a href='#def-MesaScreening.shell_factors'>MesaScreening.shell_factors</a></p>
+<details><summary>External calls (2)</summary><p><code>float</code>, <code>numpy.interp</code></p></details>
+
+
+</section>
+</main><aside class='codecol' data-view='f' data-raw='0'><div class='codebar'><span class='muted'>Python</span></div><div class='panes'><div class='pane'><pre class='src'><span class="line" id="L1"><span class="ln">1</span><span class='hs'>&quot;&quot;&quot;pyrec&#x27;s families that take one ingredient of the physics from MESA (the wrappers of pyrec.mesa), for runs that</span></span>
+<span class="line" id="L2"><span class="ln">2</span><span class='hs'>plug MESA&#x27;s defaults into YREC&#x27;s physics one at a time.</span></span>
+<span class="line" id="L3"><span class="ln">3</span></span>
+<span class="line" id="L4"><span class="ln">4</span><span class='hs'>MesaOpacity&#x27;s compiled `point` calls MESA&#x27;s kap (shim_kap.f90) through ctypes, which Numba compiles to a direct call:</span></span>
+<span class="line" id="L5"><span class="ln">5</span><span class='hs'>MESA&#x27;s eos and kap at each point, about 20 microseconds on OSC&#x27;s Cardinal. Numba does not cache a function that</span></span>
+<span class="line" id="L6"><span class="ln">6</span><span class='hs'>calls a ctypes function (its address belongs to the process), so a run with a MESA family compiles its chains anew</span></span>
+<span class="line" id="L7"><span class="ln">7</span><span class='hs'>in each process. MESA is set up in the process that installs the family (`kernel_args`), with the family&#x27;s</span></span>
+<span class="line" id="L8"><span class="ln">8</span><span class='hs'>settings, once per process.</span></span>
+<span class="line" id="L9"><span class="ln">9</span></span>
+<span class="line" id="L10"><span class="ln">10</span><span class='hs'>Classes</span></span>
+<span class="line" id="L11"><span class="ln">11</span><span class='hs'>-------</span></span>
+<span class="line" id="L12"><span class="ln">12</span><span class='hs'>MesaOpacity : MESA&#x27;s opacity (radiative and conductive, kap_get), in place of YREC&#x27;s.</span></span>
+<span class="line" id="L13"><span class="ln">13</span><span class='hs'>MesaEOS : MESA&#x27;s equation of state (eosPT_get), in place of YREC&#x27;s.</span></span>
+<span class="line" id="L14"><span class="ln">14</span><span class='hs'>MesaScreening : MESA&#x27;s screening (Chugunov et al. 2007 by default) in place of YREC&#x27;s on reactions 1-7, with</span></span>
+<span class="line" id="L15"><span class="ln">15</span><span class='hs'>    tabulated factors on their rates optionally (pyrec.physics.rates.TabulatedRates).</span></span>
+<span class="line" id="L16"><span class="ln">16</span></span>
+<span class="line" id="L17"><span class="ln">17</span><span class='hs'>&quot;&quot;&quot;</span></span>
+<span class="line" id="L18"><span class="ln">18</span></span>
+<span class="line" id="L19"><span class="ln">19</span><span class='hk'>from</span> __future__ <span class='hk'>import</span> annotations</span>
+<span class="line" id="L20"><span class="ln">20</span></span>
+<span class="line" id="L21"><span class="ln">21</span><span class='hk'>import</span> ctypes</span>
+<span class="line" id="L22"><span class="ln">22</span><span class='hk'>import</span> math</span>
+<span class="line" id="L23"><span class="ln">23</span><span class='hk'>from</span> typing <span class='hk'>import</span> ClassVar</span>
+<span class="line" id="L24"><span class="ln">24</span></span>
+<span class="line" id="L25"><span class="ln">25</span><span class='hk'>import</span> numpy <span class='hk'>as</span> np</span>
+<span class="line" id="L26"><span class="ln">26</span></span>
+<span class="line" id="L27"><span class="ln">27</span><span class='hk'>from</span> pyrec._translated.convection <span class='hk'>import</span> mix <span class='hk'>as</span> _mix</span>
+<span class="line" id="L28"><span class="ln">28</span><span class='hk'>from</span> pyrec._translated.network <span class='hk'>import</span> engeb <span class='hk'>as</span> _engeb</span>
+<span class="line" id="L29"><span class="ln">29</span><span class='hk'>from</span> pyrec._translated.network.engeb <span class='hk'>import</span> SP_1EM12</span>
+<span class="line" id="L30"><span class="ln">30</span><span class='hk'>from</span> pyrec.domain <span class='hk'>import</span> Domain</span>
+<span class="line" id="L31"><span class="ln">31</span><span class='hk'>from</span> pyrec.mesa <span class='hk'>import</span> SPECIES, eos, kap, library, setup</span>
+<span class="line" id="L32"><span class="ln">32</span><span class='hk'>from</span> pyrec.physics <span class='hk'>import</span> EOSBase, OpacityBase</span>
+<span class="line" id="L33"><span class="ln">33</span><span class='hk'>from</span> pyrec.physics.eos <span class='hk'>import</span> EOS</span>
+<span class="line" id="L34"><span class="ln">34</span><span class='hk'>from</span> pyrec.physics.network <span class='hk'>import</span> Network</span>
+<span class="line" id="L35"><span class="ln">35</span><span class='hk'>from</span> pyrec.physics.rates <span class='hk'>import</span> TabulatedRates, _scale</span>
+<span class="line" id="L36"><span class="ln">36</span><span class='hk'>from</span> pyrec.support <span class='hk'>import</span> accel</span>
+<span class="line" id="L37"><span class="ln">37</span><span class='hk'>from</span> pyrec.support.hook <span class='hk'>import</span> PointFailure</span>
+<span class="line" id="L38"><span class="ln">38</span></span>
+<span class="line" id="L39"><span class="ln">39</span>_P = ctypes.POINTER(ctypes.c_double)</span>
+<span class="line" id="L40"><span class="ln">40</span>_yrec_point = EOS.point             <span class='hc'># YREC&#x27;s EOS kernel, by a module-level name (the chains copy the globals)</span></span>
+<span class="line" id="L41"><span class="ln">41</span>_default_point = Network.point       <span class='hc'># YREC&#x27;s network kernel, likewise</span></span>
+<span class="line" id="L42"><span class="ln">42</span></span>
+<span class="line" id="L43"><span class="ln">43</span></span>
+<span class="line" id="L44"><span class="ln">44</span><span class='hk'>def</span> _function(name: <span class='hb'>str</span>, argtypes: <span class='hb'>list</span>):</span>
+<span class="line" id="L45"><span class="ln">45</span>    f = <span class='hb'>getattr</span>(<a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>(), name)</span>
+<span class="line" id="L46"><span class="ln">46</span>    f.argtypes = argtypes</span>
+<span class="line" id="L47"><span class="ln">47</span>    f.restype = <span class='hk'>None</span></span>
+<span class="line" id="L48"><span class="ln">48</span>    <span class='hk'>return</span> f</span>
+<span class="line" id="L49"><span class="ln">49</span></span>
+<span class="line" id="L50"><span class="ln">50</span></span>
+<span class="line" id="L51"><span class="ln">51</span><span class='hk'>try</span>:</span>
+<span class="line" id="L52"><span class="ln">52</span>    _kap_get = <a href="#def-_function" title="_function in pyrec/mesa/families.py">_function</a>(<span class='hs'>&#x27;</span><span class='hs'>pyrec_mesa_kap_get</span><span class='hs'>&#x27;</span>, [ctypes.c_double, ctypes.c_double, _P, _P, _P, _P,</span>
+<span class="line" id="L53"><span class="ln">53</span>                                                ctypes.POINTER(ctypes.c_int)])</span>
+<span class="line" id="L54"><span class="ln">54</span>    _eos_pt = <a href="#def-_function" title="_function in pyrec/mesa/families.py">_function</a>(<span class='hs'>&#x27;</span><span class='hs'>pyrec_mesa_eos_pt</span><span class='hs'>&#x27;</span>, [ctypes.c_double, ctypes.c_double, _P, _P, _P, _P, _P, _P, _P,</span>
+<span class="line" id="L55"><span class="ln">55</span>                                              ctypes.POINTER(ctypes.c_int)])</span>
+<span class="line" id="L56"><span class="ln">56</span>    _screen = <a href="#def-_function" title="_function in pyrec/mesa/families.py">_function</a>(<span class='hs'>&#x27;</span><span class='hs'>pyrec_mesa_screen</span><span class='hs'>&#x27;</span>, [ctypes.c_double] * <span class='hn'>5</span> + [ctypes.c_int, _P, _P, _P, _P, ctypes.c_int,</span>
+<span class="line" id="L57"><span class="ln">57</span>                                                                      _P, _P, _P, ctypes.POINTER(ctypes.c_int)])</span>
+<span class="line" id="L58"><span class="ln">58</span>    <a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>().pyrec_mesa_crad.restype = ctypes.c_double</span>
+<span class="line" id="L59"><span class="ln">59</span>    _CRAD = <span class='hb'>float</span>(<a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>().pyrec_mesa_crad())</span>
+<span class="line" id="L60"><span class="ln">60</span><span class='hk'>except</span> RuntimeError:          <span class='hc'># no library: the families raise when they are made (their __init__)</span></span>
+<span class="line" id="L61"><span class="ln">61</span>    _kap_get = _eos_pt = _screen = <span class='hk'>None</span></span>
+<span class="line" id="L62"><span class="ln">62</span>    _CRAD = <span class='hn'>0.0</span></span>
+<span class="line" id="L63"><span class="ln">63</span></span>
+<span class="line" id="L64"><span class="ln">64</span><span class='hc'># MESA&#x27;s basic results used here (eos_def&#x27;s i_* less one).</span></span>
+<span class="line" id="L65"><span class="ln">65</span>_I_ETA, _I_GRAD_AD, _I_CHI_RHO, _I_CHI_T, _I_CP, _I_LNFREE_E = <span class='hn'>5</span>, <span class='hn'>6</span>, <span class='hn'>7</span>, <span class='hn'>8</span>, <span class='hn'>9</span>, <span class='hn'>4</span></span>
+<span class="line" id="L66"><span class="ln">66</span><span class='hc'># The species&#x27; mass numbers (pyrec.mesa.SPECIES), for the ions per unit mass.</span></span>
+<span class="line" id="L67"><span class="ln">67</span>_MASS_NUMBER = np.array([<span class='hn'>1.0</span>, <span class='hn'>3.0</span>, <span class='hn'>4.0</span>, <span class='hn'>12.0</span>, <span class='hn'>14.0</span>, <span class='hn'>16.0</span>, <span class='hn'>20.0</span>, <span class='hn'>24.0</span>])</span>
+<span class="line" id="L68"><span class="ln">68</span></span>
+<span class="line" id="L69"><span class="ln">69</span></span>
+<span class="line" id="L70"><span class="ln">70</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L71"><span class="ln">71</span><span class='hk'>def</span> _species(composition, xa):</span>
+<span class="line" id="L72"><span class="ln">72</span>    <span class='hs'>&quot;&quot;&quot;pyrec.mesa.species_fractions, into xa (compiled).&quot;&quot;&quot;</span></span>
+<span class="line" id="L73"><span class="ln">73</span>    xc = composition[<span class='hn'>5</span>] + composition[<span class='hn'>6</span>]</span>
+<span class="line" id="L74"><span class="ln">74</span>    xn = composition[<span class='hn'>7</span>] + composition[<span class='hn'>8</span>]</span>
+<span class="line" id="L75"><span class="ln">75</span>    xo = composition[<span class='hn'>9</span>] + composition[<span class='hn'>10</span>] + composition[<span class='hn'>11</span>]</span>
+<span class="line" id="L76"><span class="ln">76</span>    xa[<span class='hn'>0</span>] = composition[<span class='hn'>1</span>]</span>
+<span class="line" id="L77"><span class="ln">77</span>    xa[<span class='hn'>1</span>] = composition[<span class='hn'>4</span>]</span>
+<span class="line" id="L78"><span class="ln">78</span>    xa[<span class='hn'>2</span>] = composition[<span class='hn'>2</span>]</span>
+<span class="line" id="L79"><span class="ln">79</span>    xa[<span class='hn'>3</span>] = xc</span>
+<span class="line" id="L80"><span class="ln">80</span>    xa[<span class='hn'>4</span>] = xn</span>
+<span class="line" id="L81"><span class="ln">81</span>    xa[<span class='hn'>5</span>] = xo</span>
+<span class="line" id="L82"><span class="ln">82</span>    xa[<span class='hn'>6</span>] = <span class='hn'>0.0</span></span>
+<span class="line" id="L83"><span class="ln">83</span>    xa[<span class='hn'>7</span>] = <span class='hb'>max</span>(composition[<span class='hn'>3</span>] - xc - xn - xo, <span class='hn'>0.0</span>)</span>
+<span class="line" id="L84"><span class="ln">84</span>    s = <span class='hn'>0.0</span></span>
+<span class="line" id="L85"><span class="ln">85</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>8</span>):</span>
+<span class="line" id="L86"><span class="ln">86</span>        s += xa[i]</span>
+<span class="line" id="L87"><span class="ln">87</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>8</span>):</span>
+<span class="line" id="L88"><span class="ln">88</span>        xa[i] /= s</span>
+<span class="line" id="L89"><span class="ln">89</span></span>
+<span class="line" id="L90"><span class="ln">90</span></span>
+<span class="line" id="L91"><span class="ln">91</span><span class='hk'>class</span> MesaOpacity(OpacityBase):</span>
+<span class="line" id="L92"><span class="ln">92</span>    <span class='hs'>&quot;&quot;&quot;MESA&#x27;s opacity in place of YREC&#x27;s: kap_get, radiative and conductive (MESA&#x27;s electron conduction on by</span></span>
+<span class="line" id="L93"><span class="ln">93</span><span class='hs'>    default), with the free electrons and the degeneracy from MESA&#x27;s eos at the point, on the point&#x27;s composition</span></span>
+<span class="line" id="L94"><span class="ln">94</span><span class='hs'>    mapped onto MESA&#x27;s eight species (pyrec.mesa.species_fractions). It serves every point; one where MESA&#x27;s kap fails</span></span>
+<span class="line" id="L95"><span class="ln">95</span><span class='hs'>    gives NaN, and in the interior the step is then retried with half its length.</span></span>
+<span class="line" id="L96"><span class="ln">96</span></span>
+<span class="line" id="L97"><span class="ln">97</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L98"><span class="ln">98</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L99"><span class="ln">99</span><span class='hs'>    **settings</span></span>
+<span class="line" id="L100"><span class="ln">100</span><span class='hs'>        pyrec.mesa.kap.init&#x27;s: kap_file_prefix, kap_lowT_prefix, aesopus_filename, zbase, use_type2, and other</span></span>
+<span class="line" id="L101"><span class="ln">101</span><span class='hs'>        controls of MESA&#x27;s &amp;kap namelist; MESA&#x27;s defaults for the rest (Type 2 off).</span></span>
+<span class="line" id="L102"><span class="ln">102</span></span>
+<span class="line" id="L103"><span class="ln">103</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L104"><span class="ln">104</span></span>
+<span class="line" id="L105"><span class="ln">105</span>    WRAPS: ClassVar[<span class='hb'>dict</span>[<span class='hb'>str</span>, <span class='hb'>tuple</span>[<span class='hb'>str</span>, ...]]] = {<span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>getopac.f:getopac</span><span class='hs'>&quot;</span>,), <span class='hs'>&quot;</span><span class='hs'>plain</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>getopac.f:getopac</span><span class='hs'>&quot;</span>,)}</span>
+<span class="line" id="L106"><span class="ln">106</span></span>
+<span class="line" id="L107"><span class="ln">107</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, **settings):</span>
+<span class="line" id="L108"><span class="ln">108</span>        <span class='hb'>super</span>().__init__()</span>
+<span class="line" id="L109"><span class="ln">109</span>        <span class='hk'>if</span> _kap_get <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L110"><span class="ln">110</span>            <a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>()                    <span class='hc'># raises with how to build the library</span></span>
+<span class="line" id="L111"><span class="ln">111</span>        <span class='hb'>self</span>.settings = <span class='hb'>dict</span>(settings)</span>
+<span class="line" id="L112"><span class="ln">112</span></span>
+<span class="line" id="L113"><span class="ln">113</span>    <span class='hk'>def</span> domain(<span class='hb'>self</span>) -&gt; Domain:</span>
+<span class="line" id="L114"><span class="ln">114</span>        <span class='hs'>&quot;&quot;&quot;The mixture alone, as `kap_file_prefix` names it (MESA&#x27;s default is GS98): MESA blends its tables with</span></span>
+<span class="line" id="L115"><span class="ln">115</span><span class='hs'>        formulas beyond them.&quot;&quot;&quot;</span></span>
+<span class="line" id="L116"><span class="ln">116</span></span>
+<span class="line" id="L117"><span class="ln">117</span>        prefix = <span class='hb'>self</span>.settings.get(<span class='hs'>&#x27;</span><span class='hs'>kap_file_prefix</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>gs98</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L118"><span class="ln">118</span>        named = {<span class='hs'>&#x27;</span><span class='hs'>gn93</span><span class='hs'>&#x27;</span>: <span class='hs'>&#x27;</span><span class='hs'>GN93</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>gs98</span><span class='hs'>&#x27;</span>: <span class='hs'>&#x27;</span><span class='hs'>GS98</span><span class='hs'>&#x27;</span>, <span class='hs'>&#x27;</span><span class='hs'>a09</span><span class='hs'>&#x27;</span>: <span class='hs'>&#x27;</span><span class='hs'>AGSS09</span><span class='hs'>&#x27;</span>}</span>
+<span class="line" id="L119"><span class="ln">119</span>        <span class='hk'>return</span> <a href="../../pyrec-map/domain.py.html#def-Domain" title="Domain in pyrec/domain.py">Domain</a>(mixture=<span class='hb'>next</span>((mixture <span class='hk'>for</span> part, mixture <span class='hk'>in</span> named.items() <span class='hk'>if</span> part <span class='hk'>in</span> prefix), <span class='hs'>&#x27;</span><span class='hs'>&#x27;</span>))</span>
+<span class="line" id="L120"><span class="ln">120</span></span>
+<span class="line" id="L121"><span class="ln">121</span>    @staticmethod</span>
+<span class="line" id="L122"><span class="ln">122</span>    @accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L123"><span class="ln">123</span>    <span class='hk'>def</span> point(log_density, log_temperature, x, z, composition, ionization, data):</span>
+<span class="line" id="L124"><span class="ln">124</span>        xa, out, err = data</span>
+<span class="line" id="L125"><span class="ln">125</span>        <a href="#def-_species" title="_species in pyrec/mesa/families.py">_species</a>(composition, xa)</span>
+<span class="line" id="L126"><span class="ln">126</span>        _kap_get(log_density, log_temperature, xa.ctypes, out[<span class='hn'>0</span>:].ctypes, out[<span class='hn'>1</span>:].ctypes, out[<span class='hn'>2</span>:].ctypes,</span>
+<span class="line" id="L127"><span class="ln">127</span>                 err.ctypes)</span>
+<span class="line" id="L128"><span class="ln">128</span>        <span class='hk'>if</span> err[<span class='hn'>0</span>] != <span class='hn'>0</span> <span class='hk'>or</span> <span class='hk'>not</span> out[<span class='hn'>0</span>] &gt; <span class='hn'>0.0</span>:</span>
+<span class="line" id="L129"><span class="ln">129</span>            <span class='hk'>return</span> np.nan, np.nan, np.nan, np.nan, <span class='hn'>1</span></span>
+<span class="line" id="L130"><span class="ln">130</span>        <span class='hk'>return</span> out[<span class='hn'>0</span>], np.log10(out[<span class='hn'>0</span>]), out[<span class='hn'>1</span>], out[<span class='hn'>2</span>], <span class='hn'>0</span></span>
+<span class="line" id="L131"><span class="ln">131</span></span>
+<span class="line" id="L132"><span class="ln">132</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L133"><span class="ln">133</span>        kap.<a href="../../pyrec-map/mesa/kap.py.html#def-init" title="init in pyrec/mesa/kap.py">init</a>(**<span class='hb'>self</span>.settings)</span>
+<span class="line" id="L134"><span class="ln">134</span>        <span class='hk'>return</span> (np.zeros(<span class='hb'>len</span>(SPECIES)), np.zeros(<span class='hn'>3</span>), np.zeros(<span class='hn'>1</span>, dtype=np.int32))</span>
+<span class="line" id="L135"><span class="ln">135</span></span>
+<span class="line" id="L136"><span class="ln">136</span>    <span class='hk'>def</span> plain(<span class='hb'>self</span>, log_density, log_temperature, x, z, composition, ionization):</span>
+<span class="line" id="L137"><span class="ln">137</span>        <span class='hs'>&quot;&quot;&quot;`point`&#x27;s first four values (the compiled kernel, so that the two agree to the last bit).&quot;&quot;&quot;</span></span>
+<span class="line" id="L138"><span class="ln">138</span>        r = <span class='hb'>type</span>(<span class='hb'>self</span>).point(<span class='hb'>float</span>(log_density), <span class='hb'>float</span>(log_temperature), <span class='hb'>float</span>(x), <span class='hb'>float</span>(z),</span>
+<span class="line" id="L139"><span class="ln">139</span>                             np.ascontiguousarray(composition, dtype=np.float64), ionization, <span class='hb'>self</span>.<a href="#def-MesaOpacity.kernel_args" title="MesaOpacity.kernel_args in pyrec/mesa/families.py">kernel_args</a>())</span>
+<span class="line" id="L140"><span class="ln">140</span>        <span class='hk'>return</span> <span class='hb'>tuple</span>(<span class='hb'>float</span>(v) <span class='hk'>for</span> v <span class='hk'>in</span> r[:<span class='hn'>4</span>])</span>
+<span class="line" id="L141"><span class="ln">141</span></span>
+<span class="line" id="L142"><span class="ln">142</span></span>
+<span class="line" id="L143"><span class="ln">143</span><span class='hk'>class</span> MesaEOS(EOSBase):</span>
+<span class="line" id="L144"><span class="ln">144</span>    <span class='hs'>&quot;&quot;&quot;MESA&#x27;s equation of state in place of YREC&#x27;s: eosPT_get at the point&#x27;s gas pressure (P less MESA&#x27;s radiation</span></span>
+<span class="line" id="L145"><span class="ln">145</span><span class='hs'>    pressure, a T^4 / 3) and T, on the point&#x27;s composition mapped onto MESA&#x27;s eight species</span></span>
+<span class="line" id="L146"><span class="ln">146</span><span class='hs'>    (pyrec.mesa.species_fractions), with MESA&#x27;s default controls (or an inlist&#x27;s). It replaces YREC&#x27;s whole result,</span></span>
+<span class="line" id="L147"><span class="ln">147</span><span class='hs'>    as YREC&#x27;s OPAL 2006 table does where it covers a point (oeqos06.f), and serves every point:</span></span>
+<span class="line" id="L148"><span class="ln">148</span></span>
+<span class="line" id="L149"><span class="ln">149</span><span class='hs'>    - QDP = 1 / chi_rho and QDT = -chi_T / chi_rho (MESA&#x27;s chi_rho, chi_T, of the total pressure), QCP = MESA&#x27;s c_P,</span></span>
+<span class="line" id="L150"><span class="ln">150</span><span class='hs'>      DELA = MESA&#x27;s grad_ad, ETA = MESA&#x27;s eta;</span></span>
+<span class="line" id="L151"><span class="ln">151</span><span class='hs'>    - BETA = P_gas / P, BETAI = 1 / BETA, BETA14 = 4 (1 - BETA) / BETA (eqstat2.f&#x27;s), RMU = P_gas / (rho T);</span></span>
+<span class="line" id="L152"><span class="ln">152</span><span class='hs'>    - AMU = the ions per unit mass (sum of X_i / A_i over the species, in units of the atomic mass unit), EMU = MESA&#x27;s</span></span>
+<span class="line" id="L153"><span class="ln">153</span><span class='hs'>      free electrons per nucleon (exp(lnfree_e));</span></span>
+<span class="line" id="L154"><span class="ln">154</span><span class='hs'>    - with `want_derivatives`, the second derivatives as YREC defines them (eqrelv.f): QDTT, QDTP the derivatives of</span></span>
+<span class="line" id="L155"><span class="ln">155</span><span class='hs'>      QDT in ln T at constant P and in ln P at constant T, QCPT, QCPP and QAT, QAP those of ln c_P and ln grad_ad,</span></span>
+<span class="line" id="L156"><span class="ln">156</span><span class='hs'>      from MESA&#x27;s partial derivatives in ln rho and ln T (d/dlnT|_P = d/dlnT|_rho + QDT d/dlnrho|_T,</span></span>
+<span class="line" id="L157"><span class="ln">157</span><span class='hs'>      d/dlnP|_T = QDP d/dlnrho|_T); without, zeros, as YREC&#x27;s.</span></span>
+<span class="line" id="L158"><span class="ln">158</span></span>
+<span class="line" id="L159"><span class="ln">159</span><span class='hs'>    The ionization fractions (FXION) are YREC&#x27;s: MESA does not give its H+, He+, He++ fractions, and YREC&#x27;s</span></span>
+<span class="line" id="L160"><span class="ln">160</span><span class='hs'>    conductive opacity weighs hydrogen and helium by them (condopacpint.f), so YREC&#x27;s EOS is called first at each</span></span>
+<span class="line" id="L161"><span class="ln">161</span><span class='hs'>    point for them (and for its Saha guess), its result otherwise unused. Left as they came, the fractions were those</span></span>
+<span class="line" id="L162"><span class="ln">162</span><span class='hs'>    of whatever point YREC&#x27;s EOS last served, and the solar case at 4.57 Gyr came out 0.08 dex brighter than with</span></span>
+<span class="line" id="L163"><span class="ln">163</span><span class='hs'>    YREC&#x27;s EOS; with them, MESA&#x27;s EOS changes it by about 0.003 dex at 0.1 Gyr (Dec 17, 2026). The Saha counter and the</span></span>
+<span class="line" id="L164"><span class="ln">164</span><span class='hs'>    tables&#x27; search guesses are left as they come. A point MESA&#x27;s eos cannot serve (P at or below the radiation</span></span>
+<span class="line" id="L165"><span class="ln">165</span><span class='hs'>    pressure, or MESA&#x27;s ierr) gives NaN, and the step is retried with half</span></span>
+<span class="line" id="L166"><span class="ln">166</span><span class='hs'>    its length.</span></span>
+<span class="line" id="L167"><span class="ln">167</span></span>
+<span class="line" id="L168"><span class="ln">168</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L169"><span class="ln">169</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L170"><span class="ln">170</span><span class='hs'>    inlist : str, optional</span></span>
+<span class="line" id="L171"><span class="ln">171</span><span class='hs'>        An inlist file with MESA&#x27;s &amp;eos namelist (pyrec.mesa.eos.init); &#x27;&#x27; for MESA&#x27;s defaults. MESA&#x27;s eos takes one</span></span>
+<span class="line" id="L172"><span class="ln">172</span><span class='hs'>        setup a process, which MesaOpacity&#x27;s kap shares: With an inlist, MesaEOS must set it up first, or the call</span></span>
+<span class="line" id="L173"><span class="ln">173</span><span class='hs'>        raises.</span></span>
+<span class="line" id="L174"><span class="ln">174</span></span>
+<span class="line" id="L175"><span class="ln">175</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L176"><span class="ln">176</span></span>
+<span class="line" id="L177"><span class="ln">177</span>    WRAPS: ClassVar[<span class='hb'>dict</span>[<span class='hb'>str</span>, <span class='hb'>tuple</span>[<span class='hb'>str</span>, ...]]] = {<span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>eqstat2.f:eqstat2</span><span class='hs'>&quot;</span>,), <span class='hs'>&quot;</span><span class='hs'>update_hints</span><span class='hs'>&quot;</span>: (),</span>
+<span class="line" id="L178"><span class="ln">178</span>                                                   <span class='hs'>&quot;</span><span class='hs'>plain</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>eqstat.f:eqstat</span><span class='hs'>&quot;</span>,)}</span>
+<span class="line" id="L179"><span class="ln">179</span></span>
+<span class="line" id="L180"><span class="ln">180</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, inlist: <span class='hb'>str</span> = <span class='hs'>&#x27;</span><span class='hs'>&#x27;</span>):</span>
+<span class="line" id="L181"><span class="ln">181</span>        <span class='hb'>super</span>().__init__()</span>
+<span class="line" id="L182"><span class="ln">182</span>        <span class='hk'>if</span> _eos_pt <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L183"><span class="ln">183</span>            <a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>()                    <span class='hc'># raises with how to build the library</span></span>
+<span class="line" id="L184"><span class="ln">184</span>        <span class='hb'>self</span>.inlist = inlist</span>
+<span class="line" id="L185"><span class="ln">185</span>        <span class='hb'>self</span>._yrec = <a href="../../pyrec-map/physics/eos.py.html#def-EOS" title="EOS in pyrec/physics/eos.py">EOS</a>()               <span class='hc'># for the ionization fractions (above)</span></span>
+<span class="line" id="L186"><span class="ln">186</span></span>
+<span class="line" id="L187"><span class="ln">187</span>    @staticmethod</span>
+<span class="line" id="L188"><span class="ln">188</span>    @accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L189"><span class="ln">189</span>    <span class='hk'>def</span> point(log_temperature, log_pressure, log_density, x, z, composition, ionization, dlnrho_dlnt, dlnrho_dlnp,</span>
+<span class="line" id="L190"><span class="ln">190</span>              cp, nabla_ad, want_derivatives, in_atmosphere, saha_iterations, debye_x, debye_y, debye_z,</span>
+<span class="line" id="L191"><span class="ln">191</span>              scv_stencil_t, scv_stencil_p, opal_k3, opal_l2, saha_guess, data):</span>
+<span class="line" id="L192"><span class="ln">192</span>        yrec_data, xa, out, res, d_dlnd, d_dlnt, err, crad = data</span>
+<span class="line" id="L193"><span class="ln">193</span>        _yrec_point(log_temperature, log_pressure, log_density, x, z, composition, ionization, dlnrho_dlnt,</span>
+<span class="line" id="L194"><span class="ln">194</span>                    dlnrho_dlnp, cp, nabla_ad, want_derivatives, in_atmosphere, saha_iterations, debye_x, debye_y,</span>
+<span class="line" id="L195"><span class="ln">195</span>                    debye_z, scv_stencil_t, scv_stencil_p, opal_k3, opal_l2, saha_guess, yrec_data)</span>
+<span class="line" id="L196"><span class="ln">196</span>        nan = np.nan</span>
+<span class="line" id="L197"><span class="ln">197</span>        t = <span class='hn'>10.0</span> ** log_temperature</span>
+<span class="line" id="L198"><span class="ln">198</span>        p = <span class='hn'>10.0</span> ** log_pressure</span>
+<span class="line" id="L199"><span class="ln">199</span>        prad = crad * ((t * t) * (t * t)) / <span class='hn'>3.0</span></span>
+<span class="line" id="L200"><span class="ln">200</span>        err[<span class='hn'>0</span>] = <span class='hn'>1</span></span>
+<span class="line" id="L201"><span class="ln">201</span>        <span class='hk'>if</span> p &gt; prad:</span>
+<span class="line" id="L202"><span class="ln">202</span>            <a href="#def-_species" title="_species in pyrec/mesa/families.py">_species</a>(composition, xa)</span>
+<span class="line" id="L203"><span class="ln">203</span>            _eos_pt(np.log10(p - prad), log_temperature, xa.ctypes, out[<span class='hn'>0</span>:].ctypes, out[<span class='hn'>1</span>:].ctypes,</span>
+<span class="line" id="L204"><span class="ln">204</span>                    out[<span class='hn'>2</span>:].ctypes, res.ctypes, d_dlnd.ctypes, d_dlnt.ctypes, err.ctypes)</span>
+<span class="line" id="L205"><span class="ln">205</span>        <span class='hk'>if</span> err[<span class='hn'>0</span>] != <span class='hn'>0</span>:</span>
+<span class="line" id="L206"><span class="ln">206</span>            <span class='hk'>return</span> (t, p, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan, nan,</span>
+<span class="line" id="L207"><span class="ln">207</span>                    nan, saha_iterations, scv_stencil_t, scv_stencil_p, <span class='hn'>0</span>, <span class='hn'>0</span>, <span class='hn'>0.0</span>, <span class='hn'>0.0</span>)</span>
+<span class="line" id="L208"><span class="ln">208</span>        dl = out[<span class='hn'>0</span>]</span>
+<span class="line" id="L209"><span class="ln">209</span>        d = <span class='hn'>10.0</span> ** dl</span>
+<span class="line" id="L210"><span class="ln">210</span>        beta = (p - prad) / p</span>
+<span class="line" id="L211"><span class="ln">211</span>        ions = <span class='hn'>0.0</span></span>
+<span class="line" id="L212"><span class="ln">212</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(xa.shape[<span class='hn'>0</span>]):</span>
+<span class="line" id="L213"><span class="ln">213</span>            ions += xa[i] / _MASS_NUMBER[i]</span>
+<span class="line" id="L214"><span class="ln">214</span>        chr_ = res[_I_CHI_RHO]</span>
+<span class="line" id="L215"><span class="ln">215</span>        cht = res[_I_CHI_T]</span>
+<span class="line" id="L216"><span class="ln">216</span>        qdp = <span class='hn'>1.0</span> / chr_</span>
+<span class="line" id="L217"><span class="ln">217</span>        qdt = -cht / chr_</span>
+<span class="line" id="L218"><span class="ln">218</span>        qcp = res[_I_CP]</span>
+<span class="line" id="L219"><span class="ln">219</span>        dela = res[_I_GRAD_AD]</span>
+<span class="line" id="L220"><span class="ln">220</span>        qdtt = <span class='hn'>0.0</span></span>
+<span class="line" id="L221"><span class="ln">221</span>        qdtp = <span class='hn'>0.0</span></span>
+<span class="line" id="L222"><span class="ln">222</span>        qat = <span class='hn'>0.0</span></span>
+<span class="line" id="L223"><span class="ln">223</span>        qap = <span class='hn'>0.0</span></span>
+<span class="line" id="L224"><span class="ln">224</span>        qcpt = <span class='hn'>0.0</span></span>
+<span class="line" id="L225"><span class="ln">225</span>        qcpp = <span class='hn'>0.0</span></span>
+<span class="line" id="L226"><span class="ln">226</span>        <span class='hk'>if</span> want_derivatives:</span>
+<span class="line" id="L227"><span class="ln">227</span>            <span class='hc'># QDT&#x27;s derivatives in ln rho and ln T, from chi_rho&#x27;s and chi_T&#x27;s.</span></span>
+<span class="line" id="L228"><span class="ln">228</span>            dqdt_d = (-d_dlnd[_I_CHI_T] + cht * d_dlnd[_I_CHI_RHO] / chr_) / chr_</span>
+<span class="line" id="L229"><span class="ln">229</span>            dqdt_t = (-d_dlnt[_I_CHI_T] + cht * d_dlnt[_I_CHI_RHO] / chr_) / chr_</span>
+<span class="line" id="L230"><span class="ln">230</span>            qdtt = dqdt_t + qdt * dqdt_d</span>
+<span class="line" id="L231"><span class="ln">231</span>            qdtp = qdp * dqdt_d</span>
+<span class="line" id="L232"><span class="ln">232</span>            qcpt = (d_dlnt[_I_CP] + qdt * d_dlnd[_I_CP]) / qcp</span>
+<span class="line" id="L233"><span class="ln">233</span>            qcpp = qdp * d_dlnd[_I_CP] / qcp</span>
+<span class="line" id="L234"><span class="ln">234</span>            qat = (d_dlnt[_I_GRAD_AD] + qdt * d_dlnd[_I_GRAD_AD]) / dela</span>
+<span class="line" id="L235"><span class="ln">235</span>            qap = qdp * d_dlnd[_I_GRAD_AD] / dela</span>
+<span class="line" id="L236"><span class="ln">236</span>        <span class='hk'>return</span> (t, p, dl, d, beta, <span class='hn'>1.0</span> / beta, <span class='hn'>4.0</span> * (<span class='hn'>1.0</span> - beta) / beta, beta * p / (d * t), ions,</span>
+<span class="line" id="L237"><span class="ln">237</span>                np.exp(res[_I_LNFREE_E]), res[_I_ETA], qdt, qdp, qcp, dela, qdtt, qdtp, qat, qap, qcpt, qcpp,</span>
+<span class="line" id="L238"><span class="ln">238</span>                saha_iterations, scv_stencil_t, scv_stencil_p, <span class='hn'>0</span>, <span class='hn'>0</span>, <span class='hn'>0.0</span>, <span class='hn'>0.0</span>)</span>
+<span class="line" id="L239"><span class="ln">239</span></span>
+<span class="line" id="L240"><span class="ln">240</span>    @staticmethod</span>
+<span class="line" id="L241"><span class="ln">241</span>    @accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L242"><span class="ln">242</span>    <span class='hk'>def</span> update_hints(result, hints, data):</span>
+<span class="line" id="L243"><span class="ln">243</span>        <span class='hs'>&quot;&quot;&quot;No search guesses: they stay as they are.&quot;&quot;&quot;</span></span>
+<span class="line" id="L244"><span class="ln">244</span>        <span class='hk'>pass</span></span>
+<span class="line" id="L245"><span class="ln">245</span></span>
+<span class="line" id="L246"><span class="ln">246</span>    <span class='hk'>def</span> check_mixture(<span class='hb'>self</span>) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L247"><span class="ln">247</span>        <span class='hb'>self</span>._yrec.<a href="../../pyrec-map/physics/eos.py.html#def-EOS.check_mixture" title="EOS.check_mixture in pyrec/physics/eos.py">check_mixture</a>()</span>
+<span class="line" id="L248"><span class="ln">248</span></span>
+<span class="line" id="L249"><span class="ln">249</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L250"><span class="ln">250</span>        eos.<a href="../../pyrec-map/mesa/eos.py.html#def-init" title="init in pyrec/mesa/eos.py">init</a>(<span class='hb'>self</span>.inlist)</span>
+<span class="line" id="L251"><span class="ln">251</span>        n = <span class='hb'>len</span>(eos.<a href="../../pyrec-map/mesa/eos.py.html#def-result_names" title="result_names in pyrec/mesa/eos.py">result_names</a>())</span>
+<span class="line" id="L252"><span class="ln">252</span>        <span class='hk'>return</span> (<span class='hb'>self</span>._yrec.<a href="../../pyrec-map/physics/eos.py.html#def-EOS.kernel_args" title="EOS.kernel_args in pyrec/physics/eos.py">kernel_args</a>(), np.zeros(<span class='hb'>len</span>(SPECIES), dtype=np.float64), np.zeros(<span class='hn'>3</span>, dtype=np.float64),</span>
+<span class="line" id="L253"><span class="ln">253</span>                np.zeros(n, dtype=np.float64), np.zeros(n, dtype=np.float64), np.zeros(n, dtype=np.float64),</span>
+<span class="line" id="L254"><span class="ln">254</span>                np.zeros(<span class='hn'>1</span>, dtype=np.int32), _CRAD)</span>
+<span class="line" id="L255"><span class="ln">255</span></span>
+<span class="line" id="L256"><span class="ln">256</span>    <span class='hk'>def</span> plain(<span class='hb'>self</span>, tl, t, pl, p, dl, d, x, z, beta, betai, beta14, fxion, rmu, amu, emu, eta, qdt, qdp, qcp, dela,</span>
+<span class="line" id="L257"><span class="ln">257</span>              qdtt, qdtp, qat, qap, qcpt, qcpp, lderiv, latmo, ksaha):</span>
+<span class="line" id="L258"><span class="ln">258</span>        <span class='hs'>&quot;&quot;&quot;eqstat&#x27;s 29 arguments and 22 returns (pyrec._translated.eos.eqstat.eqstat), from `point` on the composition</span></span>
+<span class="line" id="L259"><span class="ln">259</span><span class='hs'>        the envelope&#x27;s chain takes: the model&#x27;s surface species, with X, 1 - X - Z, and Z the call&#x27;s</span></span>
+<span class="line" id="L260"><span class="ln">260</span><span class='hs'>        (hook.envelope_composition). The calls that reach it are the envelope&#x27;s integration&#x27;s, the output&#x27;s, and the</span></span>
+<span class="line" id="L261"><span class="ln">261</span><span class='hs'>        few interior points the chains hand back (120 in the solar case&#x27;s first 32 models), whose own CNO eqstat&#x27;s</span></span>
+<span class="line" id="L262"><span class="ln">262</span><span class='hs'>        arguments do not carry; without lderiv, qdtt ... qcpp come back as passed in, as eqstat&#x27;s do.</span></span>
+<span class="line" id="L263"><span class="ln">263</span></span>
+<span class="line" id="L264"><span class="ln">264</span><span class='hs'>        &quot;&quot;&quot;</span></span>
+<span class="line" id="L265"><span class="ln">265</span></span>
+<span class="line" id="L266"><span class="ln">266</span>        <span class='hk'>from</span> pyrec.support <span class='hk'>import</span> hook</span>
+<span class="line" id="L267"><span class="ln">267</span>        comp = hook.<a href="../../pyrec-map/support/hook.py.html#def-envelope_composition" title="envelope_composition in pyrec/support/hook.py">envelope_composition</a>(<span class='hb'>float</span>(x), <span class='hb'>float</span>(z))</span>
+<span class="line" id="L268"><span class="ln">268</span>        r = <span class='hb'>type</span>(<span class='hb'>self</span>).point(<span class='hb'>float</span>(tl), <span class='hb'>float</span>(pl), <span class='hb'>float</span>(dl), <span class='hb'>float</span>(x), <span class='hb'>float</span>(z), comp, fxion, <span class='hb'>float</span>(qdt), <span class='hb'>float</span>(qdp),</span>
+<span class="line" id="L269"><span class="ln">269</span>                             <span class='hb'>float</span>(qcp), <span class='hb'>float</span>(dela), <span class='hb'>bool</span>(lderiv), <span class='hb'>bool</span>(latmo), <span class='hb'>int</span>(ksaha), <span class='hn'>0.0</span>, <span class='hn'>0.0</span>, <span class='hn'>0.0</span>, <span class='hn'>0</span>, <span class='hn'>0</span>, <span class='hn'>0</span>,</span>
+<span class="line" id="L270"><span class="ln">270</span>                             <span class='hn'>0</span>, np.zeros(<span class='hn'>3</span>), <span class='hb'>self</span>.<a href="#def-MesaEOS.kernel_args" title="MesaEOS.kernel_args in pyrec/mesa/families.py">kernel_args</a>())</span>
+<span class="line" id="L271"><span class="ln">271</span>        second = <span class='hb'>tuple</span>(<span class='hb'>float</span>(v) <span class='hk'>for</span> v <span class='hk'>in</span> r[<span class='hn'>15</span>:<span class='hn'>21</span>]) <span class='hk'>if</span> lderiv <span class='hk'>else</span> (qdtt, qdtp, qat, qap, qcpt, qcpp)</span>
+<span class="line" id="L272"><span class="ln">272</span>        <span class='hk'>return</span> <span class='hb'>tuple</span>(<span class='hb'>float</span>(v) <span class='hk'>for</span> v <span class='hk'>in</span> r[:<span class='hn'>15</span>]) + second + (<span class='hb'>int</span>(ksaha),)</span>
+<span class="line" id="L273"><span class="ln">273</span></span>
+<span class="line" id="L274"><span class="ln">274</span></span>
+<span class="line" id="L275"><span class="ln">275</span><span class='hc'># YREC&#x27;s reactions 1-7 (pyrec.physics.rates.REACTIONS): the two nuclei&#x27;s charges and mass numbers, for MESA.</span></span>
+<span class="line" id="L276"><span class="ln">276</span>_SCREEN_Z1 = np.array([<span class='hn'>1.0</span>, <span class='hn'>2.0</span>, <span class='hn'>2.0</span>, <span class='hn'>6.0</span>, <span class='hn'>6.0</span>, <span class='hn'>7.0</span>, <span class='hn'>8.0</span>])</span>
+<span class="line" id="L277"><span class="ln">277</span>_SCREEN_A1 = np.array([<span class='hn'>1.0</span>, <span class='hn'>3.0</span>, <span class='hn'>3.0</span>, <span class='hn'>12.0</span>, <span class='hn'>13.0</span>, <span class='hn'>14.0</span>, <span class='hn'>16.0</span>])</span>
+<span class="line" id="L278"><span class="ln">278</span>_SCREEN_Z2 = np.array([<span class='hn'>1.0</span>, <span class='hn'>2.0</span>, <span class='hn'>2.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>])</span>
+<span class="line" id="L279"><span class="ln">279</span>_SCREEN_A2 = np.array([<span class='hn'>1.0</span>, <span class='hn'>3.0</span>, <span class='hn'>4.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>, <span class='hn'>1.0</span>])</span>
+<span class="line" id="L280"><span class="ln">280</span>_SCREENING_MODES = {<span class='hs'>&#x27;</span><span class='hs'>chugunov</span><span class='hs'>&#x27;</span>: <span class='hn'>0</span>, <span class='hs'>&#x27;</span><span class='hs'>extended</span><span class='hs'>&#x27;</span>: <span class='hn'>1</span>, <span class='hs'>&#x27;</span><span class='hs'>salpeter</span><span class='hs'>&#x27;</span>: <span class='hn'>2</span>}     <span class='hc'># pyrec_mesa_screen&#x27;s modes</span></span>
+<span class="line" id="L281"><span class="ln">281</span>_N_SCREENED = <span class='hn'>7</span>                      <span class='hc'># reactions 1-7</span></span>
+<span class="line" id="L282"><span class="ln">282</span>_LN10 = math.log(<span class='hn'>10.0</span>)</span>
+<span class="line" id="L283"><span class="ln">283</span></span>
+<span class="line" id="L284"><span class="ln">284</span></span>
+<span class="line" id="L285"><span class="ln">285</span><span class='hk'>def</span> _screen_work() -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L286"><span class="ln">286</span>    <span class='hs'>&quot;&quot;&quot;The arrays _screen_ratios works in.</span></span>
+<span class="line" id="L287"><span class="ln">287</span></span>
+<span class="line" id="L288"><span class="ln">288</span><span class='hs'>    Returns</span></span>
+<span class="line" id="L289"><span class="ln">289</span><span class='hs'>    -------</span></span>
+<span class="line" id="L290"><span class="ln">290</span><span class='hs'>    tuple</span></span>
+<span class="line" id="L291"><span class="ln">291</span><span class='hs'>        xfrac, utot, dscr, dsct (engeb&#x27;s layout, 14 each), MESA&#x27;s ln f and its two slopes (7 each), MESA&#x27;s ierr</span></span>
+<span class="line" id="L292"><span class="ln">292</span><span class='hs'>        (int32, 1), the nuclei (four arrays of 7), and the results: ln f_MESA - U_YREC and the differences of the</span></span>
+<span class="line" id="L293"><span class="ln">293</span><span class='hs'>        slopes in ln T and ln rho (8 each, [1..7]).</span></span>
+<span class="line" id="L294"><span class="ln">294</span></span>
+<span class="line" id="L295"><span class="ln">295</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L296"><span class="ln">296</span></span>
+<span class="line" id="L297"><span class="ln">297</span>    <span class='hk'>def</span> f8(n: <span class='hb'>int</span>) -&gt; np.ndarray:</span>
+<span class="line" id="L298"><span class="ln">298</span>        <span class='hk'>return</span> np.zeros(n, dtype=np.float64)</span>
+<span class="line" id="L299"><span class="ln">299</span></span>
+<span class="line" id="L300"><span class="ln">300</span>    <span class='hk'>return</span> (f8(<span class='hn'>14</span>), f8(<span class='hn'>14</span>), f8(<span class='hn'>14</span>), f8(<span class='hn'>14</span>), f8(_N_SCREENED), f8(_N_SCREENED), f8(_N_SCREENED),</span>
+<span class="line" id="L301"><span class="ln">301</span>            np.zeros(<span class='hn'>1</span>, dtype=np.int32), _SCREEN_Z1, _SCREEN_A1, _SCREEN_Z2, _SCREEN_A2, f8(_N_SCREENED + <span class='hn'>1</span>),</span>
+<span class="line" id="L302"><span class="ln">302</span>            f8(_N_SCREENED + <span class='hn'>1</span>), f8(_N_SCREENED + <span class='hn'>1</span>))</span>
+<span class="line" id="L303"><span class="ln">303</span></span>
+<span class="line" id="L304"><span class="ln">304</span></span>
+<span class="line" id="L305"><span class="ln">305</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L306"><span class="ln">306</span><span class='hk'>def</span> _screen_ratios(dl: <span class='hb'>float</span>, tl: <span class='hb'>float</span>, x: <span class='hb'>float</span>, y: <span class='hb'>float</span>, xhe3: <span class='hb'>float</span>, xc12: <span class='hb'>float</span>, xc13: <span class='hb'>float</span>, xn14: <span class='hb'>float</span>,</span>
+<span class="line" id="L307"><span class="ln">307</span>                   xo16: <span class='hb'>float</span>, xo18: <span class='hb'>float</span>, xh2: <span class='hb'>float</span>, cln: <span class='hb'>float</span>, cc13: <span class='hb'>float</span>, cc23: <span class='hb'>float</span>, weakscreening: <span class='hb'>float</span>,</span>
+<span class="line" id="L308"><span class="ln">308</span>                   mode: <span class='hb'>int</span>, w: <span class='hb'>tuple</span>) -&gt; <span class='hb'>int</span>:</span>
+<span class="line" id="L309"><span class="ln">309</span>    <span class='hs'>&quot;&quot;&quot;MESA&#x27;s screening against YREC&#x27;s for reactions 1-7 at a point.</span></span>
+<span class="line" id="L310"><span class="ln">310</span></span>
+<span class="line" id="L311"><span class="ln">311</span><span class='hs'>    w[12][i] = ln f_MESA - U_i, and w[13][i] and w[14][i] the differences of their derivatives in ln T and in ln rho.</span></span>
+<span class="line" id="L312"><span class="ln">312</span><span class='hs'>    U_i, DSCT_i, and DSCR_i as engeb.f computes them (Fortran lines 507-533 and 618-710; RATES&#x27;s the same, without</span></span>
+<span class="line" id="L313"><span class="ln">313</span><span class='hs'>    deuterium: xh2 = 0); MESA&#x27;s from the same composition sums (abar = 1 / AMU, zbar = EMU / AMU, z2bar = ZET / AMU),</span></span>
+<span class="line" id="L314"><span class="ln">314</span><span class='hs'>    so that only the screening&#x27;s formula changes. Returns MESA&#x27;s ierr (0: done), also left in w[7][0].</span></span>
+<span class="line" id="L315"><span class="ln">315</span></span>
+<span class="line" id="L316"><span class="ln">316</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L317"><span class="ln">317</span></span>
+<span class="line" id="L318"><span class="ln">318</span>    xfrac, utot, dscr, dsct, lnf, lnf_t, lnf_d, err, z1, a1, z2, a2, ratio, slope_t, slope_d = w</span>
+<span class="line" id="L319"><span class="ln">319</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>14</span>):</span>
+<span class="line" id="L320"><span class="ln">320</span>        xfrac[i] = <span class='hn'>0.0</span></span>
+<span class="line" id="L321"><span class="ln">321</span>    xfrac[<span class='hn'>2</span>] = x</span>
+<span class="line" id="L322"><span class="ln">322</span>    xfrac[<span class='hn'>3</span>] = xh2</span>
+<span class="line" id="L323"><span class="ln">323</span>    xfrac[<span class='hn'>5</span>] = xhe3</span>
+<span class="line" id="L324"><span class="ln">324</span>    xfrac[<span class='hn'>6</span>] = y</span>
+<span class="line" id="L325"><span class="ln">325</span>    xfrac[<span class='hn'>7</span>] = xc12</span>
+<span class="line" id="L326"><span class="ln">326</span>    xfrac[<span class='hn'>8</span>] = xc13</span>
+<span class="line" id="L327"><span class="ln">327</span>    xfrac[<span class='hn'>9</span>] = xn14</span>
+<span class="line" id="L328"><span class="ln">328</span>    xfrac[<span class='hn'>10</span>] = xo16</span>
+<span class="line" id="L329"><span class="ln">329</span>    xfrac[<span class='hn'>11</span>] = xo18</span>
+<span class="line" id="L330"><span class="ln">330</span>    amu, emu, xtr, zet = _engeb._engeb_comp_sums_nb(xfrac)</span>
+<span class="line" id="L331"><span class="ln">331</span>    rho = math.exp(cln * dl)</span>
+<span class="line" id="L332"><span class="ln">332</span>    t9 = math.exp(cln * (tl - <span class='hn'>9.0</span>))</span>
+<span class="line" id="L333"><span class="ln">333</span>    t9m1 = <span class='hn'>1.0</span> / t9</span>
+<span class="line" id="L334"><span class="ln">334</span>    t9m32 = t9m1 * (<span class='hn'>1.0</span> / math.sqrt(t9))</span>
+<span class="line" id="L335"><span class="ln">335</span>    rwe = math.exp(cln * dl) * emu</span>
+<span class="line" id="L336"><span class="ln">336</span>    pfmc2 = <span class='hn'>1.017677e-4</span> * rwe**cc23</span>
+<span class="line" id="L337"><span class="ln">337</span>    fprf = _engeb._engeb_fprf_nb(<span class='hn'>5.92986</span> * t9m1 * (math.sqrt(<span class='hn'>1.0</span> + pfmc2) - <span class='hn'>1.0</span>))</span>
+<span class="line" id="L338"><span class="ln">338</span>    xxl = <span class='hn'>5.9426e-6</span> * t9m32 * math.sqrt(rho * amu)</span>
+<span class="line" id="L339"><span class="ln">339</span>    zcurl = math.sqrt((zet + fprf * emu) / amu)</span>
+<span class="line" id="L340"><span class="ln">340</span>    zbar = emu / amu</span>
+<span class="line" id="L341"><span class="ln">341</span>    _engeb._engeb_screen_nb(xxl * zcurl, xxl**cc23, xxl**<span class='hn'>0.86</span>, xtr, amu, zbar, zcurl**<span class='hn'>0.58</span>, zbar**<span class='hn'>0.28</span>, zbar**cc13,</span>
+<span class="line" id="L342"><span class="ln">342</span>                            weakscreening, utot, dscr, dsct)</span>
+<span class="line" id="L343"><span class="ln">343</span>    _screen(math.exp(cln * tl), rho, <span class='hn'>1.0</span> / amu, zbar, zet / amu, _N_SCREENED, z1.ctypes, a1.ctypes, z2.ctypes,</span>
+<span class="line" id="L344"><span class="ln">344</span>            a2.ctypes, mode, lnf.ctypes, lnf_t.ctypes, lnf_d.ctypes, err.ctypes)</span>
+<span class="line" id="L345"><span class="ln">345</span>    <span class='hk'>if</span> err[<span class='hn'>0</span>] != <span class='hn'>0</span>:</span>
+<span class="line" id="L346"><span class="ln">346</span>        <span class='hk'>return</span> err[<span class='hn'>0</span>]</span>
+<span class="line" id="L347"><span class="ln">347</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, _N_SCREENED + <span class='hn'>1</span>):</span>
+<span class="line" id="L348"><span class="ln">348</span>        ratio[i] = lnf[i - <span class='hn'>1</span>] - utot[i]</span>
+<span class="line" id="L349"><span class="ln">349</span>        slope_t[i] = lnf_t[i - <span class='hn'>1</span>] - dsct[i]</span>
+<span class="line" id="L350"><span class="ln">350</span>        slope_d[i] = lnf_d[i - <span class='hn'>1</span>] - dscr[i]</span>
+<span class="line" id="L351"><span class="ln">351</span>    <span class='hk'>return</span> <span class='hn'>0</span></span>
+<span class="line" id="L352"><span class="ln">352</span></span>
+<span class="line" id="L353"><span class="ln">353</span></span>
+<span class="line" id="L354"><span class="ln">354</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(_nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L355"><span class="ln">355</span><span class='hk'>def</span> _shell_ratios(hd: np.ndarray, ht: np.ndarray, hcomp: np.ndarray, m: <span class='hb'>int</span>, tcut1: <span class='hb'>float</span>, cln: <span class='hb'>float</span>, cc13: <span class='hb'>float</span>,</span>
+<span class="line" id="L356"><span class="ln">356</span>                  cc23: <span class='hb'>float</span>, weakscreening: <span class='hb'>float</span>, mode: <span class='hb'>int</span>, w: <span class='hb'>tuple</span>, table: np.ndarray) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L357"><span class="ln">357</span>    <span class='hs'>&quot;&quot;&quot;log10 of MESA&#x27;s screening over YREC&#x27;s in each shell above TCUT(1), into table[k, i] (reaction k + 1, shell i),</span></span>
+<span class="line" id="L358"><span class="ln">358</span><span class='hs'>    as RATES screens the burning&#x27;s rates there: from the shell&#x27;s density, temperature, and composition at the call.</span></span>
+<span class="line" id="L359"><span class="ln">359</span><span class='hs'>    Stops at a failure of MESA&#x27;s, its ierr left in w[7][0].</span></span>
+<span class="line" id="L360"><span class="ln">360</span></span>
+<span class="line" id="L361"><span class="ln">361</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L362"><span class="ln">362</span></span>
+<span class="line" id="L363"><span class="ln">363</span>    <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, m + <span class='hn'>1</span>):</span>
+<span class="line" id="L364"><span class="ln">364</span>        <span class='hk'>if</span> ht[i] &lt;= tcut1:</span>
+<span class="line" id="L365"><span class="ln">365</span>            <span class='hk'>break</span></span>
+<span class="line" id="L366"><span class="ln">366</span>        e = <a href="#def-_screen_ratios" title="_screen_ratios in pyrec/mesa/families.py">_screen_ratios</a>(hd[i], ht[i], hcomp[<span class='hn'>1</span>, i], hcomp[<span class='hn'>2</span>, i], hcomp[<span class='hn'>4</span>, i], hcomp[<span class='hn'>5</span>, i], hcomp[<span class='hn'>6</span>, i],</span>
+<span class="line" id="L367"><span class="ln">367</span>                           hcomp[<span class='hn'>7</span>, i], hcomp[<span class='hn'>9</span>, i], hcomp[<span class='hn'>11</span>, i], <span class='hn'>0.0</span>, cln, cc13, cc23, weakscreening, mode, w)</span>
+<span class="line" id="L368"><span class="ln">368</span>        <span class='hk'>if</span> e != <span class='hn'>0</span>:</span>
+<span class="line" id="L369"><span class="ln">369</span>            <span class='hk'>return</span></span>
+<span class="line" id="L370"><span class="ln">370</span>        <span class='hk'>for</span> k <span class='hk'>in</span> <span class='hb'>range</span>(_N_SCREENED):</span>
+<span class="line" id="L371"><span class="ln">371</span>            table[k, i] = w[<span class='hn'>12</span>][k + <span class='hn'>1</span>] / _LN10</span>
+<span class="line" id="L372"><span class="ln">372</span></span>
+<span class="line" id="L373"><span class="ln">373</span></span>
+<span class="line" id="L374"><span class="ln">374</span><span class='hk'>class</span> MesaScreening(TabulatedRates):</span>
+<span class="line" id="L375"><span class="ln">375</span>    <span class='hs'>&quot;&quot;&quot;MESA&#x27;s screening in place of YREC&#x27;s on reactions 1-7 (the pp chain&#x27;s and the CN cycle&#x27;s proton captures).</span></span>
+<span class="line" id="L376"><span class="ln">376</span></span>
+<span class="line" id="L377"><span class="ln">377</span><span class='hs'>    Each rate is multiplied by f_MESA / e^U, U YREC&#x27;s screening exponent (weak screening below WEAKSCREENING, the</span></span>
+<span class="line" id="L378"><span class="ln">378</span><span class='hs'>    suite&#x27;s 30, so everywhere) and f_MESA MESA&#x27;s screening factor by its `mode` (Chugunov et al. 2007, MESA&#x27;s</span></span>
+<span class="line" id="L379"><span class="ln">379</span><span class='hs'>    default), from the same composition sums. Optionally, tabulated factors on the rates too (TabulatedRates&#x27;s), for a</span></span>
+<span class="line" id="L380"><span class="ln">380</span><span class='hs'>    run with both MESA&#x27;s rates and MESA&#x27;s screening.</span></span>
+<span class="line" id="L381"><span class="ln">381</span></span>
+<span class="line" id="L382"><span class="ln">382</span><span class='hs'>    In the energy generation, the factor goes into SSTANDARD at each point, and its slopes into d eps / d ln T and</span></span>
+<span class="line" id="L383"><span class="ln">383</span><span class='hs'>    d eps / d ln rho (PET and PEP, sums of DG_i times the rates&#x27; slopes). In the burning, the factor in each shell</span></span>
+<span class="line" id="L384"><span class="ln">384</span><span class='hs'>    multiplies the rates RATES stores (HR1-HR7), from the shell&#x27;s density, temperature, and composition at the call,</span></span>
+<span class="line" id="L385"><span class="ln">385</span><span class='hs'>    which RATES reads too (mix.set_shell_rate_factors). Not covered, as for TabulatedRates: the alpha captures and the</span></span>
+<span class="line" id="L386"><span class="ln">386</span><span class='hs'>    triple-alpha reaction (8, 10-12), Be7&#x27;s electron capture (SSTANDARD 15), which YREC does not screen, and Be7 + p</span></span>
+<span class="line" id="L387"><span class="ln">387</span><span class='hs'>    (16), which YREC screens apart from reactions 1-7 and which keeps YREC&#x27;s screening here; rotation&#x27;s</span></span>
+<span class="line" id="L388"><span class="ln">388</span><span class='hs'>    own burning (rotmix.f&#x27;s call of RATES); the timestep&#x27;s estimate of the burning (xtime.f&#x27;s call of RATES); and the</span></span>
+<span class="line" id="L389"><span class="ln">389</span><span class='hs'>    neutrino fluxes of main.f&#x27;s output block.</span></span>
+<span class="line" id="L390"><span class="ln">390</span></span>
+<span class="line" id="L391"><span class="ln">391</span><span class='hs'>    Parameters</span></span>
+<span class="line" id="L392"><span class="ln">392</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L393"><span class="ln">393</span><span class='hs'>    factors : dict, optional</span></span>
+<span class="line" id="L394"><span class="ln">394</span><span class='hs'>        As TabulatedRates&#x27;s: reaction name -&gt; log10 of the factor on YREC&#x27;s rate, on `log_t`. None: no factors.</span></span>
+<span class="line" id="L395"><span class="ln">395</span><span class='hs'>    log_t : array_like, optional</span></span>
+<span class="line" id="L396"><span class="ln">396</span><span class='hs'>        The factors&#x27; log10 T (K); needed with `factors`.</span></span>
+<span class="line" id="L397"><span class="ln">397</span><span class='hs'>    mode : str</span></span>
+<span class="line" id="L398"><span class="ln">398</span><span class='hs'>        MESA&#x27;s screening: &#x27;chugunov&#x27; (default, MESA&#x27;s), &#x27;extended&#x27;, or &#x27;salpeter&#x27;.</span></span>
+<span class="line" id="L399"><span class="ln">399</span></span>
+<span class="line" id="L400"><span class="ln">400</span><span class='hs'>    Attributes</span></span>
+<span class="line" id="L401"><span class="ln">401</span><span class='hs'>    ----------</span></span>
+<span class="line" id="L402"><span class="ln">402</span><span class='hs'>    mode : str</span></span>
+<span class="line" id="L403"><span class="ln">403</span><span class='hs'>        MESA&#x27;s screening, as given.</span></span>
+<span class="line" id="L404"><span class="ln">404</span></span>
+<span class="line" id="L405"><span class="ln">405</span><span class='hs'>    Static Methods</span></span>
+<span class="line" id="L406"><span class="ln">406</span><span class='hs'>    --------------</span></span>
+<span class="line" id="L407"><span class="ln">407</span><span class='hs'>    point : engeb&#x27;s kernel with MESA&#x27;s screening (and the factors) on reactions 1-7.</span></span>
+<span class="line" id="L408"><span class="ln">408</span></span>
+<span class="line" id="L409"><span class="ln">409</span><span class='hs'>    Methods</span></span>
+<span class="line" id="L410"><span class="ln">410</span><span class='hs'>    -------</span></span>
+<span class="line" id="L411"><span class="ln">411</span><span class='hs'>    kernel_args : TabulatedRates&#x27;s arguments, with MESA set up, the mode, and the work arrays.</span></span>
+<span class="line" id="L412"><span class="ln">412</span><span class='hs'>    shell_factors : log10 of each reaction&#x27;s factor in each shell, from a state.</span></span>
+<span class="line" id="L413"><span class="ln">413</span><span class='hs'>    burn : mix.f&#x27;s burning with the shells&#x27; factors.</span></span>
+<span class="line" id="L414"><span class="ln">414</span><span class='hs'>    plain : `point`&#x27;s 11 results, on the translated engeb module&#x27;s saved scalars.</span></span>
+<span class="line" id="L415"><span class="ln">415</span></span>
+<span class="line" id="L416"><span class="ln">416</span><span class='hs'>    &quot;&quot;&quot;</span></span>
+<span class="line" id="L417"><span class="ln">417</span></span>
+<span class="line" id="L418"><span class="ln">418</span>    WRAPS: ClassVar[<span class='hb'>dict</span>[<span class='hb'>str</span>, <span class='hb'>tuple</span>[<span class='hb'>str</span>, ...]]] = {<span class='hs'>&quot;</span><span class='hs'>point</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>engeb.f:engeb</span><span class='hs'>&quot;</span>,), <span class='hs'>&quot;</span><span class='hs'>plain</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>engeb.f:engeb</span><span class='hs'>&quot;</span>,),</span>
+<span class="line" id="L419"><span class="ln">419</span>                                                   <span class='hs'>&quot;</span><span class='hs'>burn</span><span class='hs'>&quot;</span>: (<span class='hs'>&quot;</span><span class='hs'>mix.f:mix</span><span class='hs'>&quot;</span>,)}</span>
+<span class="line" id="L420"><span class="ln">420</span></span>
+<span class="line" id="L421"><span class="ln">421</span>    <span class='hk'>def</span> __init__(<span class='hb'>self</span>, factors: <span class='hb'>dict</span> | <span class='hk'>None</span> = <span class='hk'>None</span>, log_t: np.ndarray | <span class='hk'>None</span> = <span class='hk'>None</span>, mode: <span class='hb'>str</span> = <span class='hs'>&#x27;</span><span class='hs'>chugunov</span><span class='hs'>&#x27;</span>):</span>
+<span class="line" id="L422"><span class="ln">422</span>        <span class='hk'>if</span> _screen <span class='hk'>is</span> <span class='hk'>None</span>:</span>
+<span class="line" id="L423"><span class="ln">423</span>            <a href="../../pyrec-map/mesa/__init__.py.html#def-library" title="library in pyrec/mesa/__init__.py">library</a>()                    <span class='hc'># raises with how to build the library</span></span>
+<span class="line" id="L424"><span class="ln">424</span>        <span class='hk'>if</span> mode <span class='hk'>not</span> <span class='hk'>in</span> _SCREENING_MODES:</span>
+<span class="line" id="L425"><span class="ln">425</span>            <span class='hk'>raise</span> ValueError(<span class='hs'>f</span><span class='hs'>&#x27;</span><span class='hs'>mode </span><span class='hs'>{</span>mode<span class='hs'>!r}</span><span class='hs'>: one of </span><span class='hs'>{</span><span class='hb'>sorted</span>(_SCREENING_MODES)<span class='hs'>}</span><span class='hs'>&#x27;</span>)</span>
+<span class="line" id="L426"><span class="ln">426</span>        <span class='hb'>super</span>().__init__(factors <span class='hk'>or</span> {}, np.array([<span class='hn'>0.0</span>, <span class='hn'>1.0</span>]) <span class='hk'>if</span> log_t <span class='hk'>is</span> <span class='hk'>None</span> <span class='hk'>else</span> log_t)</span>
+<span class="line" id="L427"><span class="ln">427</span>        <span class='hk'>if</span> <span class='hk'>not</span> factors:                  <span class='hc'># no factors: a table of no rows, two-dimensional as the kernel types it</span></span>
+<span class="line" id="L428"><span class="ln">428</span>            <span class='hb'>self</span>.tables = np.zeros((<span class='hn'>0</span>, <span class='hb'>self</span>.log_t.shape[<span class='hn'>0</span>]), dtype=np.float64)</span>
+<span class="line" id="L429"><span class="ln">429</span>        <span class='hb'>self</span>.mode = mode</span>
+<span class="line" id="L430"><span class="ln">430</span></span>
+<span class="line" id="L431"><span class="ln">431</span>    @staticmethod</span>
+<span class="line" id="L432"><span class="ln">432</span>    @accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L433"><span class="ln">433</span>    <span class='hk'>def</span> point(log_density: <span class='hb'>float</span>, log_temperature: <span class='hb'>float</span>, composition: np.ndarray, shell: <span class='hb'>int</span>, rates: <span class='hb'>tuple</span>,</span>
+<span class="line" id="L434"><span class="ln">434</span>              data: <span class='hb'>tuple</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L435"><span class="ln">435</span>        <span class='hs'>&quot;&quot;&quot;engeb&#x27;s kernel (Network.point) with SSTANDARD 1-7 times MESA&#x27;s screening over YREC&#x27;s (and the tabulated</span></span>
+<span class="line" id="L436"><span class="ln">436</span><span class='hs'>        factors) at the point, and the factors&#x27; slopes added to PEP and PET: the 11 results and status (1: MESA&#x27;s</span></span>
+<span class="line" id="L437"><span class="ln">437</span><span class='hs'>        screening failed).</span></span>
+<span class="line" id="L438"><span class="ln">438</span></span>
+<span class="line" id="L439"><span class="ln">439</span><span class='hs'>        &quot;&quot;&quot;</span></span>
+<span class="line" id="L440"><span class="ln">440</span></span>
+<span class="line" id="L441"><span class="ln">441</span>        d, base, which, log_t, tables, slopes, mode, w = data</span>
+<span class="line" id="L442"><span class="ln">442</span>        c = composition</span>
+<span class="line" id="L443"><span class="ln">443</span>        j = shell</span>
+<span class="line" id="L444"><span class="ln">444</span>        burning = log_temperature &gt; d.tcut[<span class='hn'>1</span>]</span>
+<span class="line" id="L445"><span class="ln">445</span>        <span class='hk'>if</span> burning:</span>
+<span class="line" id="L446"><span class="ln">446</span>            e = <a href="#def-_screen_ratios" title="_screen_ratios in pyrec/mesa/families.py">_screen_ratios</a>(log_density, log_temperature, c[<span class='hn'>1</span>, j], c[<span class='hn'>2</span>, j], c[<span class='hn'>4</span>, j], c[<span class='hn'>5</span>, j], c[<span class='hn'>6</span>, j], c[<span class='hn'>7</span>, j],</span>
+<span class="line" id="L447"><span class="ln">447</span>                               c[<span class='hn'>9</span>, j], c[<span class='hn'>11</span>, j], c[<span class='hn'>12</span>, j], d.cln, d.cc13, d.cc23, d.weakscreening, mode, w)</span>
+<span class="line" id="L448"><span class="ln">448</span>            <span class='hk'>if</span> e != <span class='hn'>0</span>:</span>
+<span class="line" id="L449"><span class="ln">449</span>                <span class='hk'>return</span> (np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, np.nan, <span class='hn'>1</span>)</span>
+<span class="line" id="L450"><span class="ln">450</span>            _scale(d.sstandard, base, which, log_t, tables, log_temperature, slopes)</span>
+<span class="line" id="L451"><span class="ln">451</span>            <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, _N_SCREENED + <span class='hn'>1</span>):</span>
+<span class="line" id="L452"><span class="ln">452</span>                tabulated = d.sstandard[i] <span class='hk'>if</span> <a href="#def-_listed" title="_listed in pyrec/mesa/families.py">_listed</a>(which, i) <span class='hk'>else</span> base[i]</span>
+<span class="line" id="L453"><span class="ln">453</span>                d.sstandard[i] = tabulated * math.exp(w[<span class='hn'>12</span>][i])</span>
+<span class="line" id="L454"><span class="ln">454</span>        r = _default_point(log_density, log_temperature, composition, shell, rates, d)</span>
+<span class="line" id="L455"><span class="ln">455</span>        <span class='hk'>if</span> <span class='hk'>not</span> burning <span class='hk'>or</span> r[<span class='hn'>7</span>] - r[<span class='hn'>10</span>] &lt;= SP_1EM12:          <span class='hc'># SUM1 before the losses (ENU): engeb&#x27;s derivatives are 0</span></span>
+<span class="line" id="L456"><span class="ln">456</span>            <span class='hk'>return</span> r</span>
+<span class="line" id="L457"><span class="ln">457</span>        extra_t = <span class='hn'>0.0</span></span>
+<span class="line" id="L458"><span class="ln">458</span>        extra_d = <span class='hn'>0.0</span></span>
+<span class="line" id="L459"><span class="ln">459</span>        <span class='hk'>for</span> i <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, _N_SCREENED + <span class='hn'>1</span>):</span>
+<span class="line" id="L460"><span class="ln">460</span>            extra_t += d.dg[i] * w[<span class='hn'>13</span>][i]</span>
+<span class="line" id="L461"><span class="ln">461</span>            extra_d += d.dg[i] * w[<span class='hn'>14</span>][i]</span>
+<span class="line" id="L462"><span class="ln">462</span>        <span class='hk'>for</span> k <span class='hk'>in</span> <span class='hb'>range</span>(which.shape[<span class='hn'>0</span>]):</span>
+<span class="line" id="L463"><span class="ln">463</span>            extra_t += d.dg[which[k]] * slopes[k]</span>
+<span class="line" id="L464"><span class="ln">464</span>        <span class='hk'>return</span> (r[<span class='hn'>0</span>], r[<span class='hn'>1</span>], r[<span class='hn'>2</span>], r[<span class='hn'>3</span>], r[<span class='hn'>4</span>], r[<span class='hn'>5</span>] + extra_d, r[<span class='hn'>6</span>] + extra_t, r[<span class='hn'>7</span>], r[<span class='hn'>8</span>], r[<span class='hn'>9</span>], r[<span class='hn'>10</span>], r[<span class='hn'>11</span>])</span>
+<span class="line" id="L465"><span class="ln">465</span></span>
+<span class="line" id="L466"><span class="ln">466</span>    <span class='hk'>def</span> kernel_args(<span class='hb'>self</span>, saved: np.ndarray | <span class='hk'>None</span> = <span class='hk'>None</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L467"><span class="ln">467</span>        <span class='hs'>&quot;&quot;&quot;TabulatedRates&#x27;s arguments, after MESA&#x27;s setup, with the mode and the work arrays.&quot;&quot;&quot;</span></span>
+<span class="line" id="L468"><span class="ln">468</span></span>
+<span class="line" id="L469"><span class="ln">469</span>        <a href="../../pyrec-map/mesa/__init__.py.html#def-setup" title="setup in pyrec/mesa/__init__.py">setup</a>()</span>
+<span class="line" id="L470"><span class="ln">470</span>        <span class='hk'>return</span> <span class='hb'>super</span>().kernel_args(saved) + (_SCREENING_MODES[<span class='hb'>self</span>.mode], <a href="#def-_screen_work" title="_screen_work in pyrec/mesa/families.py">_screen_work</a>())</span>
+<span class="line" id="L471"><span class="ln">471</span></span>
+<span class="line" id="L472"><span class="ln">472</span>    <span class='hk'>def</span> shell_factors(<span class='hb'>self</span>, state: <span class='hb'>object</span>) -&gt; np.ndarray:</span>
+<span class="line" id="L473"><span class="ln">473</span>        <span class='hs'>&quot;&quot;&quot;log10 of each reaction&#x27;s factor (1-7: MESA&#x27;s screening over YREC&#x27;s, plus the tabulated factor) in each</span></span>
+<span class="line" id="L474"><span class="ln">474</span><span class='hs'>        shell above TCUT(1), shape (7, shells + 1), from the state&#x27;s density, temperature, and composition.</span></span>
+<span class="line" id="L475"><span class="ln">475</span></span>
+<span class="line" id="L476"><span class="ln">476</span><span class='hs'>        &quot;&quot;&quot;</span></span>
+<span class="line" id="L477"><span class="ln">477</span></span>
+<span class="line" id="L478"><span class="ln">478</span>        <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> constants_mod <span class='hk'>as</span> c</span>
+<span class="line" id="L479"><span class="ln">479</span>        <span class='hk'>from</span> pyrec._translated.io <span class='hk'>import</span> nmlpar_mod <span class='hk'>as</span> nml</span>
+<span class="line" id="L480"><span class="ln">480</span>        <a href="../../pyrec-map/mesa/__init__.py.html#def-setup" title="setup in pyrec/mesa/__init__.py">setup</a>()                                  <span class='hc'># MESA&#x27;s constants, which Chugunov&#x27;s screening reads</span></span>
+<span class="line" id="L481"><span class="ln">481</span>        table = np.zeros((_N_SCREENED, state.log_temperature.shape[<span class='hn'>0</span>]), dtype=np.float64)</span>
+<span class="line" id="L482"><span class="ln">482</span>        w = <a href="#def-_screen_work" title="_screen_work in pyrec/mesa/families.py">_screen_work</a>()</span>
+<span class="line" id="L483"><span class="ln">483</span>        <a href="#def-_shell_ratios" title="_shell_ratios in pyrec/mesa/families.py">_shell_ratios</a>(state.log_density, state.log_temperature, state.composition, <span class='hb'>int</span>(state.n_shells),</span>
+<span class="line" id="L484"><span class="ln">484</span>                      <span class='hb'>float</span>(nml.tcut[<span class='hn'>1</span>]), <span class='hb'>float</span>(c.cln), <span class='hb'>float</span>(c.cc13), <span class='hb'>float</span>(c.cc23), <span class='hb'>float</span>(nml.weakscreening),</span>
+<span class="line" id="L485"><span class="ln">485</span>                      _SCREENING_MODES[<span class='hb'>self</span>.mode], w, table)</span>
+<span class="line" id="L486"><span class="ln">486</span>        <span class='hk'>if</span> w[<span class='hn'>7</span>][<span class='hn'>0</span>] != <span class='hn'>0</span>:</span>
+<span class="line" id="L487"><span class="ln">487</span>            <span class='hk'>raise</span> RuntimeError(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>MESA</span><span class='hs'>&#x27;</span><span class='hs'>s screening failed (ierr </span><span class='hs'>{</span><span class='hb'>int</span>(w[<span class='hn'>7</span>][<span class='hn'>0</span>])<span class='hs'>}</span><span class='hs'>)</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L488"><span class="ln">488</span>        <span class='hk'>for</span> k, i <span class='hk'>in</span> <span class='hb'>enumerate</span>(<span class='hb'>self</span>.which):</span>
+<span class="line" id="L489"><span class="ln">489</span>            <span class='hk'>for</span> j <span class='hk'>in</span> <span class='hb'>range</span>(<span class='hn'>1</span>, <span class='hb'>int</span>(state.n_shells) + <span class='hn'>1</span>):</span>
+<span class="line" id="L490"><span class="ln">490</span>                <span class='hk'>if</span> state.log_temperature[j] &lt;= nml.tcut[<span class='hn'>1</span>]:</span>
+<span class="line" id="L491"><span class="ln">491</span>                    <span class='hk'>break</span></span>
+<span class="line" id="L492"><span class="ln">492</span>                table[i - <span class='hn'>1</span>, j] += <a href="#def-_interp_log10" title="_interp_log10 in pyrec/mesa/families.py">_interp_log10</a>(<span class='hb'>self</span>.log_t, <span class='hb'>self</span>.tables[k], <span class='hb'>float</span>(state.log_temperature[j]))</span>
+<span class="line" id="L493"><span class="ln">493</span>        <span class='hk'>return</span> table</span>
+<span class="line" id="L494"><span class="ln">494</span></span>
+<span class="line" id="L495"><span class="ln">495</span>    <span class='hk'>def</span> burn(<span class='hb'>self</span>, state: <span class='hb'>object</span>, start: <span class='hb'>object</span>, timestep: <span class='hb'>float</span>, level: <span class='hb'>int</span> = <span class='hn'>1</span>, zones: <span class='hb'>object</span> = <span class='hk'>None</span>) -&gt; <span class='hk'>None</span>:</span>
+<span class="line" id="L496"><span class="ln">496</span>        <span class='hs'>&quot;&quot;&quot;mix.f&#x27;s burning (Network.burn) with the shells&#x27; factors on HR1-HR7 (`shell_factors`).&quot;&quot;&quot;</span></span>
+<span class="line" id="L497"><span class="ln">497</span></span>
+<span class="line" id="L498"><span class="ln">498</span>        <a href="../../pyrec-map/mesa/__init__.py.html#def-setup" title="setup in pyrec/mesa/__init__.py">setup</a>()</span>
+<span class="line" id="L499"><span class="ln">499</span>        _mix.set_shell_rate_factors(np.arange(<span class='hn'>1</span>, _N_SCREENED + <span class='hn'>1</span>, dtype=np.int64), <span class='hb'>self</span>.<a href="#def-MesaScreening.shell_factors" title="MesaScreening.shell_factors in pyrec/mesa/families.py">shell_factors</a>(state))</span>
+<span class="line" id="L500"><span class="ln">500</span>        <span class='hk'>try</span>:</span>
+<span class="line" id="L501"><span class="ln">501</span>            <span class='hb'>super</span>(TabulatedRates, <span class='hb'>self</span>).burn(state, start, timestep, level, zones)</span>
+<span class="line" id="L502"><span class="ln">502</span>        <span class='hk'>finally</span>:</span>
+<span class="line" id="L503"><span class="ln">503</span>            _mix.set_rate_factors(np.zeros(<span class='hn'>0</span>, dtype=np.int64), np.zeros(<span class='hn'>0</span>, dtype=np.float64),</span>
+<span class="line" id="L504"><span class="ln">504</span>                                  np.zeros((<span class='hn'>0</span>, <span class='hn'>0</span>), dtype=np.float64))</span>
+<span class="line" id="L505"><span class="ln">505</span></span>
+<span class="line" id="L506"><span class="ln">506</span>    <span class='hk'>def</span> plain(<span class='hb'>self</span>, log_density: <span class='hb'>float</span>, log_temperature: <span class='hb'>float</span>, composition: np.ndarray, shell: <span class='hb'>int</span>,</span>
+<span class="line" id="L507"><span class="ln">507</span>              rates: <span class='hb'>tuple</span>) -&gt; <span class='hb'>tuple</span>:</span>
+<span class="line" id="L508"><span class="ln">508</span>        <span class='hs'>&quot;&quot;&quot;`point`&#x27;s 11 results (the compiled kernel, on the translated engeb module&#x27;s saved scalars); where MESA&#x27;s</span></span>
+<span class="line" id="L509"><span class="ln">509</span><span class='hs'>        screening fails, hook.PointFailure, which has the solver retry the step (and ends a run elsewhere).&quot;&quot;&quot;</span></span>
+<span class="line" id="L510"><span class="ln">510</span></span>
+<span class="line" id="L511"><span class="ln">511</span>        data = <span class='hb'>self</span>.<a href="#def-MesaScreening.kernel_args" title="MesaScreening.kernel_args in pyrec/mesa/families.py">kernel_args</a>()</span>
+<span class="line" id="L512"><span class="ln">512</span>        r = <span class='hb'>type</span>(<span class='hb'>self</span>).point(<span class='hb'>float</span>(log_density), <span class='hb'>float</span>(log_temperature), np.ascontiguousarray(composition),</span>
+<span class="line" id="L513"><span class="ln">513</span>                             <span class='hb'>int</span>(shell), rates, data)</span>
+<span class="line" id="L514"><span class="ln">514</span>        <span class='hb'>self</span>.kernel_args_out(data)</span>
+<span class="line" id="L515"><span class="ln">515</span>        <span class='hk'>if</span> r[<span class='hn'>11</span>] != <span class='hn'>0</span>:</span>
+<span class="line" id="L516"><span class="ln">516</span>            <span class='hk'>raise</span> PointFailure(<span class='hs'>f</span><span class='hs'>&quot;</span><span class='hs'>MESA</span><span class='hs'>&#x27;</span><span class='hs'>s screening failed at log rho </span><span class='hs'>{</span>log_density<span class='hs'>:</span><span class='hs'>.4f</span><span class='hs'>}</span><span class='hs'>, log T </span><span class='hs'>{</span>log_temperature<span class='hs'>:</span><span class='hs'>.4f</span><span class='hs'>}</span><span class='hs'>&quot;</span>)</span>
+<span class="line" id="L517"><span class="ln">517</span>        <span class='hk'>return</span> <span class='hb'>tuple</span>(r[:<span class='hn'>11</span>])</span>
+<span class="line" id="L518"><span class="ln">518</span></span>
+<span class="line" id="L519"><span class="ln">519</span></span>
+<span class="line" id="L520"><span class="ln">520</span>@accel.<a href="../../pyrec-map/support/accel.py.html#def-njit" title="njit in pyrec/support/accel.py">njit</a>(inline=<span class='hs'>&quot;</span><span class='hs'>always</span><span class='hs'>&quot;</span>, _nrt=<span class='hk'>False</span>)</span>
+<span class="line" id="L521"><span class="ln">521</span><span class='hk'>def</span> _listed(which: np.ndarray, i: <span class='hb'>int</span>) -&gt; <span class='hb'>bool</span>:</span>
+<span class="line" id="L522"><span class="ln">522</span>    <span class='hs'>&quot;&quot;&quot;Whether reaction i has a tabulated factor.&quot;&quot;&quot;</span></span>
+<span class="line" id="L523"><span class="ln">523</span></span>
+<span class="line" id="L524"><span class="ln">524</span>    <span class='hk'>for</span> k <span class='hk'>in</span> <span class='hb'>range</span>(which.shape[<span class='hn'>0</span>]):</span>
+<span class="line" id="L525"><span class="ln">525</span>        <span class='hk'>if</span> which[k] == i:</span>
+<span class="line" id="L526"><span class="ln">526</span>            <span class='hk'>return</span> <span class='hk'>True</span></span>
+<span class="line" id="L527"><span class="ln">527</span>    <span class='hk'>return</span> <span class='hk'>False</span></span>
+<span class="line" id="L528"><span class="ln">528</span></span>
+<span class="line" id="L529"><span class="ln">529</span></span>
+<span class="line" id="L530"><span class="ln">530</span><span class='hk'>def</span> _interp_log10(log_t: np.ndarray, table: np.ndarray, t: <span class='hb'>float</span>) -&gt; <span class='hb'>float</span>:</span>
+<span class="line" id="L531"><span class="ln">531</span>    <span class='hs'>&quot;&quot;&quot;TabulatedRates&#x27;s factor (log10) at log T t: linear between the nodes, constant beyond.&quot;&quot;&quot;</span></span>
+<span class="line" id="L532"><span class="ln">532</span></span>
+<span class="line" id="L533"><span class="ln">533</span>    <span class='hk'>return</span> <span class='hb'>float</span>(np.interp(t, log_t, table))</span></pre></div></div></aside></div><script>(function(){var nav=document.querySelector('nav.toc');if(!nav)return;var page=nav.parentElement;
+function st(){try{return localStorage.getItem('pm-toc')}catch(e){return null}}function sv(v){try{localStorage.setItem('pm-toc',v)}catch(e){}}
+var b=nav.querySelector('.toc-toggle');function set(h){page.classList.toggle('toc-hidden',h);b.textContent=h?'show':'hide';}
+set(st()==='hidden');b.addEventListener('click',function(){var h=!page.classList.contains('toc-hidden');set(h);sv(h?'hidden':'shown');});
+var links=[].slice.call(nav.querySelectorAll('a[href^="#"]')).map(function(a){return [document.getElementById(a.getAttribute('href').slice(1)),a]}).filter(function(p){return p[0]});
+function spy(){var cur=null;links.forEach(function(p){if(p[0].getBoundingClientRect().top<120)cur=p[1]});links.forEach(function(p){p[1].classList.toggle('toc-current',p[1]===cur)});}
+addEventListener('scroll',spy,{passive:true});spy();
+var col=document.querySelector('aside.codecol');if(!col)return;
+function cs(k,d){try{return localStorage.getItem(k)||d}catch(e){return d}}function cv(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+col.dataset.view=cs('pm-view','f');col.dataset.raw=cs('pm-raw','0');
+col.querySelectorAll('button[data-view]').forEach(function(x){x.addEventListener('click',function(){col.dataset.view=x.dataset.view;cv('pm-view',x.dataset.view)})});
+col.querySelectorAll('button[data-raw]').forEach(function(x){x.addEventListener('click',function(){col.dataset.raw=x.dataset.raw;cv('pm-raw',x.dataset.raw)})});
+})();(function(){var c=document.querySelector('aside.codecol');if(!c||!/^#P\d+$/.test(location.hash))return;
+c.dataset.view='p';var t=document.getElementById(location.hash.slice(1));if(t)t.scrollIntoView();})();</script></body></html>
